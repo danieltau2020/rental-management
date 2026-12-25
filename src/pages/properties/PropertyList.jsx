@@ -1,218 +1,337 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { supabase } from '../../lib/supabase'
-import { Card, Badge, Spinner, Button, Table, Modal, Select, Input, Textarea } from '../../components/ui'
-import { formatCurrency, formatDate } from '../../lib/format'
-import { ArrowLeft, Mail, Phone, Calendar, DollarSign, Plus } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+import { Button, Input, Select, Textarea, Card, Modal, Spinner, EmptyState, Badge } from '../../components/ui'
+import { Plus, Search, Building2, Edit, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import LeaseTimeline from '../../components/LeaseTimeline'
+import { PROPERTY_TYPES } from '../../lib/constants'
 
-const TenantDetails = () => {
+const PropertyList = () => {
   const [loading, setLoading] = useState(true)
-  const [tenant, setTenant] = useState(null)
-  const [leases, setLeases] = useState([])
-  const [payments, setPayments] = useState([])
-  const [availableUnits, setAvailableUnits] = useState([])
-  const [leaseModalOpen, setLeaseModalOpen] = useState(false)
+  const [properties, setProperties] = useState([])
+  const [searchTerm, setSearchTerm] = useState('')
+  const [filterType, setFilterType] = useState('')
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [editingProperty, setEditingProperty] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const { id } = useParams()
+  const { profile } = useAuth()
   const navigate = useNavigate()
 
-  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm()
-  const selectedUnitId = watch('unit_id')
+  const { register, handleSubmit, reset, formState: { errors } } = useForm()
 
   useEffect(() => {
-    fetchTenantDetails()
-    fetchAvailableUnits()
-  }, [id])
+    fetchProperties()
+  }, [])
 
-  const fetchTenantDetails = async () => {
+  const fetchProperties = async () => {
     try {
       setLoading(true)
-      const { data: tenantData, error: tenantError } = await supabase
-        .from('profiles').select('*').eq('id', id).single()
-      if (tenantError) throw tenantError
+      const { data, error } = await supabase
+        .from('property_stats')
+        .select('*')
+        .order('created_at', { ascending: false })
 
-      const { data: leasesData, error: leasesError } = await supabase
-        .from('leases')
-        .select(`*, unit:units(*, property:properties(name))`)
-        .eq('tenant_id', id).order('start_date', { ascending: false })
-      if (leasesError) throw leasesError
+      if (error) throw error
 
-      const { data: paymentsData, error: paymentsError } = await supabase
-        .from('payments')
-        .select(`*, lease:leases(unit:units(unit_number, property:properties(name)))`)
-        .in('lease_id', leasesData?.map(l => l.id) || [])
-        .order('payment_date', { ascending: false })
-      if (paymentsError) throw paymentsError
-
-      setTenant(tenantData)
-      setLeases(leasesData || [])
-      setPayments(paymentsData || [])
+      setProperties(data || [])
     } catch (error) {
-      console.error(error)
-      toast.error('Failed to load tenant details')
-      navigate('/tenants')
+      console.error('Error fetching properties:', error)
+      toast.error('Failed to load properties')
     } finally {
       setLoading(false)
     }
   }
 
-  const fetchAvailableUnits = async () => {
-    const { data } = await supabase
-      .from('units')
-      .select('*, property:properties(name)')
-      .eq('status', 'available')
-      .order('unit_number')
-    setAvailableUnits(data || [])
+  const handleCreate = () => {
+    setEditingProperty(null)
+    reset()
+    setIsModalOpen(true)
   }
 
-  const onSubmitLease = async (data) => {
-    setSubmitting(true)
+  const handleEdit = (property) => {
+    setEditingProperty(property)
+    reset({
+      name: property.name,
+      address: property.address,
+      city: property.city,
+      state: property.state,
+      zip_code: property.zip_code,
+      property_type: property.property_type,
+      total_units: property.total_units,
+      description: property.description,
+    })
+    setIsModalOpen(true)
+  }
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this property? This action cannot be undone.')) {
+      return
+    }
+
     try {
-      const { error } = await supabase.from('leases').insert([{
-        unit_id: data.unit_id,
-        tenant_id: id,
-        start_date: data.start_date,
-        end_date: data.end_date,
-        monthly_rent: parseFloat(data.monthly_rent),
-        security_deposit: parseFloat(data.security_deposit || 0),
-        status: 'active',
-        terms: data.terms || null,
-      }])
+      const { error } = await supabase
+        .from('properties')
+        .delete()
+        .eq('id', id)
+
       if (error) throw error
 
-      await supabase.from('units').update({ status: 'occupied' }).eq('id', data.unit_id)
-      toast.success('Lease created')
-      setLeaseModalOpen(false)
-      reset()
-      fetchTenantDetails()
-      fetchAvailableUnits()
+      toast.success('Property deleted successfully')
+      fetchProperties()
     } catch (error) {
-      console.error(error)
-      toast.error(error.message || 'Failed to create lease')
+      console.error('Error deleting property:', error)
+      toast.error('Failed to delete property')
+    }
+  }
+
+  const onSubmit = async (data) => {
+    setSubmitting(true)
+    try {
+      if (editingProperty) {
+        const { error } = await supabase
+          .from('properties')
+          .update(data)
+          .eq('id', editingProperty.id)
+
+        if (error) throw error
+
+        toast.success('Property updated successfully')
+      } else {
+        const { error } = await supabase
+          .from('properties')
+          .insert([data])
+
+        if (error) throw error
+
+        toast.success('Property created successfully')
+      }
+
+      setIsModalOpen(false)
+      reset()
+      fetchProperties()
+    } catch (error) {
+      console.error('Error saving property:', error)
+      toast.error(error.message || 'Failed to save property')
     } finally {
       setSubmitting(false)
     }
   }
 
-  if (loading) return <div className="flex items-center justify-center h-96"><Spinner size="lg" /></div>
-  if (!tenant) return null
+  const filteredProperties = properties.filter(property => {
+    const matchesSearch = property.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         property.city.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         property.state.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesType = !filterType || property.property_type === filterType
+    return matchesSearch && matchesType
+  })
 
-  const activeLease = leases.find(l => l.status === 'active')
-  const totalPaid = payments.reduce((sum, p) => sum + parseFloat(p.amount), 0)
-
-  const paymentColumns = [
-    { header: 'Date', cell: (row) => formatDate(row.payment_date) },
-    { header: 'Property', cell: (row) => row.lease?.unit?.property?.name },
-    { header: 'Unit', cell: (row) => row.lease?.unit?.unit_number },
-    { header: 'Amount', cell: (row) => formatCurrency(row.amount) },
-    { header: 'Method', cell: (row) => row.payment_method.replace('_', ' ') },
-    {
-      header: 'Status',
-      cell: (row) => <Badge variant={row.status === 'completed' ? 'success' : 'warning'}>{row.status}</Badge>
-    }
-  ]
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Spinner size="lg" />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-4">
-          <button onClick={() => navigate('/tenants')} className="text-gray-500 hover:text-gray-700">
-            <ArrowLeft className="h-6 w-6" />
-          </button>
-          <div className="flex items-center space-x-4">
-            <div className="h-16 w-16 rounded-full bg-primary-100 flex items-center justify-center text-primary-600 text-2xl font-bold">
-              {tenant.full_name?.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">{tenant.full_name}</h1>
-              <p className="text-gray-600">Tenant</p>
-            </div>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Properties</h1>
+          <p className="text-gray-600 mt-1">Manage your rental properties</p>
         </div>
-        {!activeLease && (
-          <Button onClick={() => setLeaseModalOpen(true)}>
-            <Plus className="h-5 w-5 mr-2" /> Create Lease
+        {(profile?.role === 'admin' || profile?.role === 'property_manager') && (
+          <Button onClick={handleCreate}>
+            <Plus className="h-5 w-5 mr-2" />
+            Add Property
           </Button>
         )}
       </div>
 
+      {/* Filters */}
       <Card>
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Contact Information</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="flex items-center space-x-3">
-            <Mail className="h-5 w-5 text-gray-400" />
-            <div><p className="text-sm text-gray-500">Email</p><p className="font-medium text-gray-900">{tenant.email}</p></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search properties..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
+            />
           </div>
-          <div className="flex items-center space-x-3">
-            <Phone className="h-5 w-5 text-gray-400" />
-            <div><p className="text-sm text-gray-500">Phone</p><p className="font-medium text-gray-900">{tenant.phone || 'Not provided'}</p></div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <Calendar className="h-5 w-5 text-gray-400" />
-            <div><p className="text-sm text-gray-500">Member Since</p><p className="font-medium text-gray-900">{formatDate(tenant.created_at)}</p></div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <DollarSign className="h-5 w-5 text-gray-400" />
-            <div><p className="text-sm text-gray-500">Total Paid</p><p className="font-medium text-gray-900">{formatCurrency(totalPaid)}</p></div>
-          </div>
+          <Select
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+          >
+            <option value="">All Property Types</option>
+            {PROPERTY_TYPES.map(type => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </Select>
         </div>
       </Card>
 
-      {activeLease && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Current Lease</h3>
-            <div className="space-y-3">
-              <div className="flex justify-between"><span className="text-gray-500">Property</span><span className="font-medium">{activeLease.unit?.property?.name}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Unit</span><span className="font-medium">{activeLease.unit?.unit_number}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Monthly Rent</span><span className="font-medium">{formatCurrency(activeLease.monthly_rent)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Security Deposit</span><span className="font-medium">{formatCurrency(activeLease.security_deposit)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Status</span><Badge variant="success">{activeLease.status}</Badge></div>
-            </div>
-          </Card>
-          <LeaseTimeline lease={activeLease} />
+      {/* Properties Grid */}
+      {filteredProperties.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredProperties.map(property => (
+            <Card key={property.id} className="hover:shadow-md transition-shadow">
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-center space-x-3">
+                  <div className="h-12 w-12 rounded-lg bg-primary-100 flex items-center justify-center">
+                    <Building2 className="h-6 w-6 text-primary-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">{property.name}</h3>
+                    <p className="text-sm text-gray-500">{property.city}, {property.state}</p>
+                  </div>
+                </div>
+                {(profile?.role === 'admin' || profile?.role === 'property_manager') && (
+                  <div className="flex space-x-2">
+                    <button
+                      onClick={() => handleEdit(property)}
+                      className="text-gray-400 hover:text-primary-500 transition-colors"
+                    >
+                      <Edit className="h-5 w-5" />
+                    </button>
+                    {profile?.role === 'admin' && (
+                      <button
+                        onClick={() => handleDelete(property.id)}
+                        className="text-gray-400 hover:text-error-500 transition-colors"
+                      >
+                        <Trash2 className="h-5 w-5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 mb-4">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Type:</span>
+                  <Badge variant="info">{property.property_type}</Badge>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Total Units:</span>
+                  <span className="font-medium">{property.total_units}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Occupancy:</span>
+                  <span className="font-medium">{property.occupancy_rate}%</span>
+                </div>
+              </div>
+
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => navigate(`/properties/${property.id}`)}
+              >
+                View Details
+              </Button>
+            </Card>
+          ))}
         </div>
+      ) : (
+        <EmptyState
+          icon={Building2}
+          title="No properties found"
+          description={searchTerm || filterType ? "Try adjusting your filters" : "Get started by adding your first property"}
+          action={
+            (profile?.role === 'admin' || profile?.role === 'property_manager') && (
+              <Button onClick={handleCreate}>
+                <Plus className="h-5 w-5 mr-2" />
+                Add Property
+              </Button>
+            )
+          }
+        />
       )}
 
-      <Card>
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Payment History</h3>
-        <Table columns={paymentColumns} data={payments} emptyMessage="No payment history" />
-      </Card>
+      {/* Create/Edit Modal */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={editingProperty ? 'Edit Property' : 'Add New Property'}
+        size="lg"
+      >
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Input
+              label="Property Name"
+              placeholder="Sunset Apartments"
+              error={errors.name?.message}
+              {...register('name', { required: 'Property name is required' })}
+            />
 
-      {/* CREATE LEASE MODAL */}
-      <Modal isOpen={leaseModalOpen} onClose={() => setLeaseModalOpen(false)} title="Create Lease" size="lg">
-        <form onSubmit={handleSubmit(onSubmitLease)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <Select label="Unit" error={errors.unit_id?.message} {...register('unit_id', { required: 'Select a unit' })}>
-              <option value="">Select available unit</option>
-              {availableUnits.map(u => (
-                <option key={u.id} value={u.id}>
-                  {u.property?.name} — Unit {u.unit_number} ({formatCurrency(u.monthly_rent)}/mo)
-                </option>
+            <Select
+              label="Property Type"
+              error={errors.property_type?.message}
+              {...register('property_type', { required: 'Property type is required' })}
+            >
+              <option value="">Select type</option>
+              {PROPERTY_TYPES.map(type => (
+                <option key={type} value={type}>{type}</option>
               ))}
             </Select>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Tenant</label>
-              <input type="text" value={tenant.full_name} disabled className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100" />
-            </div>
-            <Input label="Start Date" type="date" error={errors.start_date?.message}
-              {...register('start_date', { required: 'Required' })} />
-            <Input label="End Date" type="date" error={errors.end_date?.message}
-              {...register('end_date', { required: 'Required' })} />
-            <Input label="Monthly Rent ($)" type="number" step="0.01" min="0"
-              placeholder={selectedUnitId ? availableUnits.find(u => u.id === selectedUnitId)?.monthly_rent : ''}
-              error={errors.monthly_rent?.message}
-              {...register('monthly_rent', { required: 'Required', valueAsNumber: true })} />
-            <Input label="Security Deposit ($)" type="number" step="0.01" min="0" placeholder="0"
-              {...register('security_deposit', { valueAsNumber: true })} />
+
+            <Input
+              label="Address"
+              placeholder="123 Main St"
+              error={errors.address?.message}
+              {...register('address', { required: 'Address is required' })}
+            />
+
+            <Input
+              label="City"
+              placeholder="Los Angeles"
+              error={errors.city?.message}
+              {...register('city', { required: 'City is required' })}
+            />
+
+            <Input
+              label="State"
+              placeholder="CA"
+              error={errors.state?.message}
+              {...register('state', { required: 'State is required' })}
+            />
+
+            <Input
+              label="ZIP Code"
+              placeholder="90001"
+              error={errors.zip_code?.message}
+              {...register('zip_code', { required: 'ZIP code is required' })}
+            />
+
+            <Input
+              label="Total Units"
+              type="number"
+              placeholder="10"
+              error={errors.total_units?.message}
+              {...register('total_units', {
+                required: 'Total units is required',
+                min: { value: 1, message: 'Must have at least 1 unit' }
+              })}
+            />
           </div>
-          <Textarea label="Terms / Notes" rows={3} {...register('terms')} />
+
+          <Textarea
+            label="Description"
+            placeholder="Property description..."
+            rows={4}
+            {...register('description')}
+          />
+
           <div className="flex justify-end space-x-3 pt-4">
-            <Button type="button" variant="secondary" onClick={() => setLeaseModalOpen(false)}>Cancel</Button>
-            <Button type="submit" loading={submitting}>Create Lease</Button>
+            <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={submitting}>
+              {editingProperty ? 'Update' : 'Create'} Property
+            </Button>
           </div>
         </form>
       </Modal>
@@ -220,4 +339,4 @@ const TenantDetails = () => {
   )
 }
 
-export default TenantDetails
+export default PropertyList
