@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { Button, Input, Select, Card, Modal, Spinner, EmptyState, Badge, Table } from '../../components/ui'
-import { Users as UsersIcon, Plus, Shield, ShieldOff, Trash2, Key, UserPlus } from 'lucide-react'
+import { Users as UsersIcon, Plus, Shield, ShieldOff, Trash2, Key, UserPlus, Edit } from 'lucide-react'
 import { ROLE_LABELS } from '../../lib/constants'
 import { formatDate } from '../../lib/format'
 import toast from 'react-hot-toast'
@@ -12,12 +12,14 @@ const Users = () => {
   const [loading, setLoading] = useState(true)
   const [users, setUsers] = useState([])
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [editModalOpen, setEditModalOpen] = useState(false)
   const [resetModalOpen, setResetModalOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const { profile } = useAuth()
 
   const { register: registerCreate, handleSubmit: handleSubmitCreate, reset: resetCreate, formState: { errors: createErrors } } = useForm()
+  const { register: registerEdit, handleSubmit: handleSubmitEdit, reset: resetEdit, formState: { errors: editErrors } } = useForm()
   const { register: registerReset, handleSubmit: handleSubmitReset, reset: resetReset, formState: { errors: resetErrors } } = useForm()
 
   useEffect(() => { fetchUsers() }, [])
@@ -58,6 +60,37 @@ const Users = () => {
     } catch (error) {
       console.error(error)
       toast.error(error.message || 'Failed to create user')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const openEdit = (user) => {
+    setSelectedUser(user)
+    resetEdit({
+      full_name: user.full_name,
+      phone: user.phone || '',
+      role: user.role,
+    })
+    setEditModalOpen(true)
+  }
+
+  const onEditSubmit = async (data) => {
+    setSubmitting(true)
+    try {
+      const { data: result, error } = await supabase.functions.invoke('create-user', {
+        body: { type: 'update', data: { user_id: selectedUser.id, ...data } }
+      })
+      if (error) throw new Error(error.message)
+      if (result.error) throw new Error(result.error)
+
+      toast.success('User updated')
+      setEditModalOpen(false)
+      resetEdit()
+      fetchUsers()
+    } catch (error) {
+      console.error(error)
+      toast.error(error.message || 'Failed to update user')
     } finally {
       setSubmitting(false)
     }
@@ -162,6 +195,9 @@ const Users = () => {
         <div className="flex space-x-2">
           {row.id !== profile?.id && (
             <>
+              <button onClick={() => openEdit(row)} className="text-gray-400 hover:text-primary-500" title="Edit">
+                <Edit className="h-4 w-4" />
+              </button>
               <button onClick={() => toggleActive(row)} className="text-gray-400 hover:text-primary-500" title={row.is_active ? 'Disable' : 'Enable'}>
                 {row.is_active ? <ShieldOff className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
               </button>
@@ -220,6 +256,30 @@ const Users = () => {
           <div className="flex justify-end space-x-3 pt-4">
             <Button type="button" variant="secondary" onClick={() => setCreateModalOpen(false)}>Cancel</Button>
             <Button type="submit" loading={submitting}>Create User</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit User Modal */}
+      <Modal isOpen={editModalOpen} onClose={() => setEditModalOpen(false)} title={`Edit User: ${selectedUser?.full_name}`} size="md">
+        <form onSubmit={handleSubmitEdit(onEditSubmit)} className="space-y-4">
+          <Input label="Full Name" placeholder="John Doe" error={editErrors.full_name?.message}
+            {...registerEdit('full_name', { required: 'Required' })} />
+          <Input label="Phone" placeholder="(555) 123-4567" {...registerEdit('phone')} />
+          <Select label="Role" error={editErrors.role?.message}
+            {...registerEdit('role', { required: 'Required' })}>
+            <option value="">Select role</option>
+            <option value="admin">Administrator</option>
+            <option value="property_manager">Property Manager</option>
+            <option value="staff">Staff</option>
+            <option value="tenant">Tenant</option>
+          </Select>
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800">
+            Email cannot be changed after creation.
+          </div>
+          <div className="flex justify-end space-x-3 pt-4">
+            <Button type="button" variant="secondary" onClick={() => setEditModalOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={submitting}>Update User</Button>
           </div>
         </form>
       </Modal>

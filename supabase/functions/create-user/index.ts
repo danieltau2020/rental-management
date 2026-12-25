@@ -15,13 +15,13 @@ serve(async (req) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) throw new Error("Missing authorization");
 
+    // Verify caller is admin
     const supabaseClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_ANON_KEY") ?? "",
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    // Verify caller is admin
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) throw new Error("Not authenticated");
 
@@ -35,7 +35,7 @@ serve(async (req) => {
       throw new Error("Admin access required");
     }
 
-    // Use service_role to create user
+    // Use service_role to bypass RLS
     const adminClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
@@ -53,7 +53,7 @@ serve(async (req) => {
       const { data: newUser, error } = await adminClient.auth.admin.createUser({
         email,
         password,
-        email_confirm: true, // Auto-confirm so they can sign in immediately
+        email_confirm: true,
         user_metadata: {
           full_name,
           phone,
@@ -64,13 +64,41 @@ serve(async (req) => {
       if (error) throw error;
 
       // Update the profile role (trigger creates it as 'tenant' by default)
-      await adminClient
+      const { error: updateError } = await adminClient
         .from("profiles")
         .update({ role, is_active: true })
         .eq("id", newUser.user.id);
 
+      if (updateError) throw updateError;
+
       return new Response(
         JSON.stringify({ success: true, user: newUser.user }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (type === "update") {
+      const { user_id, full_name, phone, role } = data;
+
+      if (!user_id) throw new Error("user_id is required");
+
+      // Update profile
+      const { error } = await adminClient
+        .from("profiles")
+        .update({ full_name, phone, role })
+        .eq("id", user_id);
+
+      if (error) throw error;
+
+      // Update user metadata
+      const { error: metaError } = await adminClient.auth.admin.updateUserById(user_id, {
+        user_metadata: { full_name, phone },
+      });
+
+      if (metaError) throw metaError;
+
+      return new Response(
+        JSON.stringify({ success: true }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -88,7 +116,6 @@ serve(async (req) => {
 
       if (error) throw error;
 
-      // Set must_change_password flag
       const { error: metaError } = await adminClient.auth.admin.updateUserById(user_id, {
         user_metadata: { must_change_password: true },
       });
@@ -103,6 +130,8 @@ serve(async (req) => {
 
     if (type === "toggle_active") {
       const { user_id, is_active } = data;
+
+      if (!user_id) throw new Error("user_id is required");
 
       const { error } = await adminClient
         .from("profiles")
@@ -120,6 +149,8 @@ serve(async (req) => {
     if (type === "delete") {
       const { user_id } = data;
 
+      if (!user_id) throw new Error("user_id is required");
+
       const { error } = await adminClient.auth.admin.deleteUser(user_id);
       if (error) throw error;
 
@@ -131,6 +162,7 @@ serve(async (req) => {
 
     throw new Error("Invalid request type");
   } catch (error) {
+    console.error("Edge Function error:", error);
     return new Response(
       JSON.stringify({ error: error.message }),
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
