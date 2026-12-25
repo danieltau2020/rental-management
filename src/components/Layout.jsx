@@ -10,7 +10,8 @@ import {
   LogOut,
   Menu,
   X,
-  Bell
+  Bell,
+  UserCog
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ROLE_LABELS } from '../lib/constants'
@@ -27,14 +28,14 @@ const Layout = () => {
   }
 
   const navigation = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
-  { name: 'Properties', href: '/properties', icon: Building2, roles: ['admin', 'property_manager', 'staff'] },
-  { name: 'Tenants', href: '/tenants', icon: Users, roles: ['admin', 'property_manager', 'staff'] },
-  { name: 'Payments', href: '/payments', icon: CreditCard, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
-  { name: 'Maintenance', href: '/maintenance', icon: Wrench, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
-  { name: 'User Management', href: '/settings/users', icon: Users, roles: ['admin'] },
-  { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin'] },
-]
+    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
+    { name: 'Properties', href: '/properties', icon: Building2, roles: ['admin', 'property_manager', 'staff'] },
+    { name: 'Tenants', href: '/tenants', icon: Users, roles: ['admin', 'property_manager', 'staff'] },
+    { name: 'Payments', href: '/payments', icon: CreditCard, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
+    { name: 'Maintenance', href: '/maintenance', icon: Wrench, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
+    { name: 'User Management', href: '/settings/users', icon: UserCog, roles: ['admin'] },
+    { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin'] },
+  ]
 
   const filteredNavigation = navigation.filter(item => 
     item.roles.includes(profile?.role)
