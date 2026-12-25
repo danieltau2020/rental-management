@@ -18,7 +18,6 @@ export const AuthProvider = ({ children }) => {
 
   // Track which user's profile we've already loaded → dedupe + avoid re-spinner
   const loadedUserIdRef = useRef(null)
-  const inFlightRef = useRef(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -37,7 +36,6 @@ export const AuthProvider = ({ children }) => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         // ---- Backgrounded-tab / token-refresh events ----
-        // Do NOT flip global loading, do NOT re-show the spinner.
         if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
           setUser(session?.user ?? null)
           if (session?.user && loadedUserIdRef.current === session.user.id) {
@@ -103,11 +101,19 @@ export const AuthProvider = ({ children }) => {
           currentUser?.user_metadata?.name ||
           currentUser?.email?.split('@')[0] ||
           'User'
+        
         const { data: newProfile, error: insertError } = await supabase
           .from('profiles')
-          .insert([{ id: userId, role: 'admin', full_name: fallbackName }])
+          .insert([{ 
+            id: userId, 
+            role: 'admin', 
+            full_name: fallbackName,
+            email: currentUser?.email, // ✅ Added: ensures email is populated in fallback
+            is_active: true,
+          }])
           .select()
           .single()
+          
         if (insertError) throw insertError
         setProfile(newProfile)
         setMustChangePassword(false)

@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { Card, Badge, Spinner, Button, Textarea, Select } from '../../components/ui'
-import { ArrowLeft, Calendar, User, MapPin, AlertCircle } from 'lucide-react'
+import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatDate } from '../../lib/format'
-import { MAINTENANCE_STATUS_LABELS, PRIORITY_LABELS } from '../../lib/constants'
+import { ArrowLeft, User, Mail, Phone, MapPin, Calendar, Wrench, ImageIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
+
+const STATUSES = ['pending', 'in_progress', 'resolved', 'cancelled']
+const STATUS_COLORS = { pending: 'warning', in_progress: 'info', resolved: 'success', cancelled: 'default' }
+const PRIORITY_COLORS = { low: 'default', medium: 'info', high: 'warning', urgent: 'error' }
 
 const RequestDetails = () => {
   const [loading, setLoading] = useState(true)
@@ -16,233 +18,159 @@ const RequestDetails = () => {
   const { id } = useParams()
   const navigate = useNavigate()
   const { profile } = useAuth()
+  const canManage = ['admin', 'property_manager', 'staff'].includes(profile?.role)
 
-  const { register, handleSubmit, reset } = useForm()
+  useEffect(() => { fetchRequest() }, [id])
 
-  useEffect(() => {
-    fetchRequestDetails()
-  }, [id])
-
-  const fetchRequestDetails = async () => {
+  const fetchRequest = async () => {
     try {
       setLoading(true)
-
       const { data, error } = await supabase
         .from('maintenance_requests')
         .select(`
           *,
-          unit:units(
-            *,
-            property:properties(name)
-          ),
+          unit:units(unit_number, property:properties(name, address, city, state)),
           tenant:profiles!tenant_id(full_name, email, phone)
         `)
         .eq('id', id)
-        .single()
-
+        .maybeSingle()
       if (error) throw error
-
+      if (!data) { toast.error('Request not found'); navigate('/maintenance'); return }
+      // Tenant may only view their own request
+      if (profile?.role === 'tenant' && data.tenant_id !== profile.id) {
+        toast.error('You do not have access to this request')
+        navigate('/maintenance')
+        return
+      }
       setRequest(data)
-      reset({
-        status: data.status,
-        resolution_notes: data.resolution_notes || ''
-      })
     } catch (error) {
-      console.error('Error fetching request details:', error)
+      console.error('fetchRequest', error)
       toast.error('Failed to load request details')
-      navigate('/maintenance')
     } finally {
       setLoading(false)
     }
   }
 
-  const onSubmit = async (data) => {
+  const updateStatus = async (status) => {
     setUpdating(true)
     try {
-      const updates = {
-        status: data.status,
-        resolution_notes: data.resolution_notes,
-        resolved_at: data.status === 'resolved' ? new Date().toISOString() : null
-      }
-
       const { error } = await supabase
         .from('maintenance_requests')
-        .update(updates)
+        .update({ status })
         .eq('id', id)
-
       if (error) throw error
-
-      toast.success('Request updated successfully')
-      fetchRequestDetails()
+      toast.success('Status updated')
+      fetchRequest()
     } catch (error) {
-      console.error('Error updating request:', error)
-      toast.error('Failed to update request')
+      console.error(error)
+      toast.error('Failed to update status')
     } finally {
       setUpdating(false)
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <Spinner size="lg" />
-      </div>
-    )
-  }
-
-  if (!request) {
-    return null
-  }
-
-  const canEdit = profile?.role !== 'tenant'
+  if (loading) return <div className="flex items-center justify-center h-96"><Spinner size="lg" /></div>
+  if (!request) return null
 
   return (
     <div className="space-y-6">
       <div className="flex items-center space-x-4">
-        <button
-          onClick={() => navigate('/maintenance')}
-          className="text-gray-500 hover:text-gray-700"
-        >
+        <button onClick={() => navigate('/maintenance')} className="text-gray-500 hover:text-gray-700">
           <ArrowLeft className="h-6 w-6" />
         </button>
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">{request.title}</h1>
-          <p className="text-gray-600 mt-1">Maintenance Request Details</p>
+          <h1 className="text-3xl font-bold text-gray-900">{request.title || 'Maintenance Request'}</h1>
+          <div className="flex items-center space-x-3 mt-1">
+            <Badge variant={STATUS_COLORS[request.status] || 'default'}>
+              {(request.status || 'pending').replace('_', ' ')}
+            </Badge>
+            <Badge variant={PRIORITY_COLORS[request.priority] || 'default'}>
+              {request.priority || 'medium'} priority
+            </Badge>
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Details */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Request Information</h3>
-            <div className="space-y-4">
-              <div>
-                <p className="text-sm text-gray-500">Description</p>
-                <p className="text-gray-900 mt-1">{request.description}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-gray-500">Category</p>
-                  <p className="font-medium text-gray-900 capitalize">{request.category.replace('_', ' ')}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Priority</p>
-                  <Badge variant={
-                    request.priority === 'urgent' ? 'error' :
-                    request.priority === 'high' ? 'warning' :
-                    request.priority === 'medium' ? 'info' : 'default'
-                  }>
-                    {request.priority}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Status</p>
-                  <Badge variant={
-                    request.status === 'pending' ? 'warning' :
-                    request.status === 'in_progress' ? 'info' :
-                    request.status === 'resolved' ? 'success' : 'default'
-                  }>
-                    {MAINTENANCE_STATUS_LABELS[request.status]}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Created</p>
-                  <p className="font-medium text-gray-900">{formatDate(request.created_at)}</p>
-                </div>
-              </div>
+        <Card className="lg:col-span-2">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Request Details</h3>
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm text-gray-500">Description</p>
+              <p className="text-gray-900 whitespace-pre-wrap">{request.description || 'No description provided.'}</p>
             </div>
-          </Card>
-
-          <Card>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Location</h3>
-            <div className="flex items-start space-x-3">
-              <MapPin className="h-5 w-5 text-gray-400 mt-1" />
+            <div className="grid grid-cols-2 gap-4 pt-2 border-t">
               <div>
-                <p className="font-medium text-gray-900">{request.unit?.property?.name}</p>
-                <p className="text-gray-600">Unit {request.unit?.unit_number}</p>
-                {request.unit?.property?.address && (
-                  <p className="text-sm text-gray-500 mt-1">
-                    {request.unit.property.address}, {request.unit.property.city}, {request.unit.property.state} {request.unit.property.zip_code}
-                  </p>
-                )}
+                <p className="text-sm text-gray-500">Category</p>
+                <p className="font-medium text-gray-900 capitalize">{request.category || '—'}</p>
               </div>
-            </div>
-          </Card>
-
-          {request.resolution_notes && (
-            <Card>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Resolution Notes</h3>
-              <p className="text-gray-900">{request.resolution_notes}</p>
+              <div>
+                <p className="text-sm text-gray-500">Submitted</p>
+                <p className="font-medium text-gray-900">{request.created_at ? formatDate(request.created_at) : '—'}</p>
+              </div>
               {request.resolved_at && (
-                <p className="text-sm text-gray-500 mt-2">
-                  Resolved on {formatDate(request.resolved_at)}
-                </p>
+                <div>
+                  <p className="text-sm text-gray-500">Resolved</p>
+                  <p className="font-medium text-gray-900">{formatDate(request.resolved_at)}</p>
+                </div>
               )}
-            </Card>
-          )}
-        </div>
+            </div>
+          </div>
 
-        {/* Sidebar */}
+          {request.photo_url && (
+            <div className="mt-4">
+              <p className="text-sm text-gray-500 mb-2">Photo</p>
+              <img src={request.photo_url} alt="Issue" className="max-h-64 rounded-lg border" />
+            </div>
+          )}
+        </Card>
+
         <div className="space-y-6">
           <Card>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Tenant Information</h3>
-            <div className="space-y-3">
-              <div className="flex items-center space-x-3">
-                <User className="h-5 w-5 text-gray-400" />
-                <div>
-                  <p className="text-sm text-gray-500">Name</p>
-                  <p className="font-medium text-gray-900">{request.tenant?.full_name}</p>
-                </div>
-              </div>
-              <div className="flex items-center space-x-3">
-                <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-                <div>
-                  <p className="text-sm text-gray-500">Email</p>
-                  <p className="font-medium text-gray-900">{request.tenant?.email}</p>
-                </div>
-              </div>
-              {request.tenant?.phone && (
-                <div className="flex items-center space-x-3">
-                  <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                  </svg>
-                  <div>
-                    <p className="text-sm text-gray-500">Phone</p>
-                    <p className="font-medium text-gray-900">{request.tenant.phone}</p>
-                  </div>
-                </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+              <User className="h-5 w-5 mr-2 text-primary-500" /> Tenant
+            </h3>
+            <div className="space-y-2 text-sm">
+              <p className="font-medium text-gray-900">{request.tenant?.full_name || '—'}</p>
+              <p className="flex items-center text-gray-600"><Mail className="h-4 w-4 mr-2 text-gray-400" />{request.tenant?.email || '—'}</p>
+              <p className="flex items-center text-gray-600"><Phone className="h-4 w-4 mr-2 text-gray-400" />{request.tenant?.phone || '—'}</p>
+            </div>
+          </Card>
+
+          <Card>
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+              <MapPin className="h-5 w-5 mr-2 text-primary-500" /> Unit
+            </h3>
+            <div className="space-y-2 text-sm text-gray-600">
+              <p className="font-medium text-gray-900">{request.unit?.property?.name || '—'}</p>
+              <p>Unit {request.unit?.unit_number || '—'}</p>
+              {request.unit?.property?.address && (
+                <p className="flex items-center"><Calendar className="h-4 w-4 mr-2 text-gray-400" />{request.unit.property.address}, {request.unit.property.city}, {request.unit.property.state}</p>
               )}
             </div>
           </Card>
 
-          {canEdit && (
+          {canManage && (
             <Card>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Update Status</h3>
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                <Select
-                  label="Status"
-                  {...register('status')}
-                >
-                  <option value="pending">Pending</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="resolved">Resolved</option>
-                  <option value="cancelled">Cancelled</option>
-                </Select>
-
-                <Textarea
-                  label="Resolution Notes"
-                  placeholder="Add notes about the resolution..."
-                  rows={4}
-                  {...register('resolution_notes')}
-                />
-
-                <Button type="submit" loading={updating} className="w-full">
-                  Update Request
-                </Button>
-              </form>
+              <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                <Wrench className="h-5 w-5 mr-2 text-primary-500" /> Update Status
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {STATUSES.map(s => (
+                  <button
+                    key={s}
+                    disabled={updating || request.status === s}
+                    onClick={() => updateStatus(s)}
+                    className={`px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                      request.status === s
+                        ? 'bg-primary-500 text-white border-primary-500'
+                        : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 disabled:opacity-50'
+                    }`}
+                  >
+                    {s.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
             </Card>
           )}
         </div>
