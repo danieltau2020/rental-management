@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
-import { generateReceiptPDF } from '../../lib/pdf'
+import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
 import { ArrowLeft, Download, Mail, User, Building2, CreditCard } from 'lucide-react'
@@ -49,10 +49,15 @@ const PaymentDetails = () => {
     }
   }
 
-  // ✅ Real download — uses the same generator Record Payment uses
   const handleDownload = () => {
     try {
-      generateReceiptPDF(payment, settings)
+      const doc = generateReceiptPDF(payment, settings)
+      
+      if (doc && typeof downloadPDF === 'function') {
+        const filename = `receipt-${payment.reference_number || payment.id}.pdf`
+        downloadPDF(doc, filename)
+      }
+      
       toast.success('Receipt downloaded')
     } catch (error) {
       console.error('PDF generation failed:', error)

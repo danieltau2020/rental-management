@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { Card, Button, Input, Select, Spinner, EmptyState, Badge, Table } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
 import { Plus, Search, CreditCard, Download, Mail, Eye, Edit, Trash2 } from 'lucide-react'
+import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import toast from 'react-hot-toast'
 
 const PAYMENT_METHODS = ['bank_transfer', 'online_payment', 'cash', 'check', 'other']
@@ -74,9 +75,21 @@ const PaymentList = () => {
   }
 
   const handleDownload = (payment) => {
-    // PDF download logic - just show a toast for now
-    toast.success('Downloading receipt...')
-    // In production, this would call generatePDF(payment)
+    try {
+      // 1. Generate the PDF document in memory
+      const doc = generateReceiptPDF(payment, settings)
+      
+      // 2. Trigger the actual download
+      if (doc && typeof downloadPDF === 'function') {
+        const filename = `receipt-${payment.reference_number || payment.id}.pdf`
+        downloadPDF(doc, filename)
+      }
+      
+      toast.success('Receipt downloaded')
+    } catch (error) {
+      console.error('PDF generation failed:', error)
+      toast.error('Failed to generate receipt')
+    }
   }
 
   const handleEmail = (payment) => {
