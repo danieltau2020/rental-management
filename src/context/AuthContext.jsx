@@ -15,14 +15,20 @@ export const AuthProvider = ({ children }) => {
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [mustChangePassword, setMustChangePassword] = useState(false)
-  const signingInRef = useRef(false)
+
+  // Track which user's profile we've already loaded → dedupe + avoid re-spinner
+  const loadedUserIdRef = useRef(null)
+  const inFlightRef = useRef(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
       if (session?.user) {
-        // On a hard refresh, we DO want a disabled message here
-        fetchProfile(session.user.id, session.user, { toastDisabled: true })
+        setUser(session.user)
+        if (loadedUserIdRef.current !== session.user.id) {
+          fetchProfile(session.user.id, session.user, { silent: false })
+        } else {
+          setLoading(false)
+        }
       } else {
         setLoading(false)
       }
@@ -30,13 +36,31 @@ export const AuthProvider = ({ children }) => {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        setUser(session?.user ?? null)
+        // ---- Backgrounded-tab / token-refresh events ----
+        // Do NOT flip global loading, do NOT re-show the spinner.
+        if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          setUser(session?.user ?? null)
+          if (session?.user && loadedUserIdRef.current === session.user.id) {
+            // Silent re-validation: catches a mid-session disable without a spinner
+            fetchProfile(session.user.id, session.user, { silent: true })
+          }
+          return
+        }
+
+        // ---- Real sign-in / initial session ----
         if (session?.user) {
-          // During an explicit sign-in, signIn() owns the messaging → stay silent
-          await fetchProfile(session.user.id, session.user, { toastDisabled: false })
+          setUser(session.user)
+          if (loadedUserIdRef.current !== session.user.id) {
+            fetchProfile(session.user.id, session.user, { silent: false })
+          } else {
+            setLoading(false)
+          }
         } else {
+          // Signed out
+          setUser(null)
           setProfile(null)
           setMustChangePassword(false)
+          loadedUserIdRef.current = null
           setLoading(false)
         }
       }
@@ -45,32 +69,35 @@ export const AuthProvider = ({ children }) => {
     return () => subscription.unsubscribe()
   }, [])
 
-  const fetchProfile = async (userId, currentUser = null, { toastDisabled = false } = {}) => {
+  const fetchProfile = async (userId, currentUser = null, { silent = false } = {}) => {
+    if (!silent) setLoading(true)
     try {
-      setLoading(true)
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', userId)
-        .single()
+        .maybeSingle()
 
       if (error && error.code !== 'PGRST116') throw error
 
       if (data) {
-        // --- DISABLED GUARD (runs before anything renders) ---
         if (data.is_active === false) {
           await supabase.auth.signOut()
           setProfile(null)
           setMustChangePassword(false)
-          if (toastDisabled) {
+          loadedUserIdRef.current = null
+          if (!silent) {
             toast.error('Your account has been disabled. Contact your administrator.')
+          } else {
+            toast.error('Your session was ended: account disabled.')
           }
           return
         }
         setProfile(data)
         setMustChangePassword(currentUser?.user_metadata?.must_change_password === true)
+        loadedUserIdRef.current = userId
       } else {
-        // Profile row missing (e.g. trigger didn't fire) → create admin fallback
+        // Missing profile row → create admin fallback (first user / trigger miss)
         const fallbackName =
           currentUser?.user_metadata?.full_name ||
           currentUser?.user_metadata?.name ||
@@ -84,29 +111,28 @@ export const AuthProvider = ({ children }) => {
         if (insertError) throw insertError
         setProfile(newProfile)
         setMustChangePassword(false)
+        loadedUserIdRef.current = userId
       }
     } catch (error) {
       console.error('Error fetching profile:', error)
-      toast.error('Failed to load profile')
+      if (!silent) toast.error('Failed to load profile')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
   const signIn = async (email, password) => {
-    signingInRef.current = true
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
 
-      // ✅ Validate active status BEFORE showing success / navigating
+      // Validate active BEFORE success toast / navigation
       const { data: prof, error: profErr } = await supabase
         .from('profiles')
         .select('is_active')
         .eq('id', data.user.id)
         .maybeSingle()
       if (profErr) throw profErr
-
       if (!prof || prof.is_active === false) {
         await supabase.auth.signOut()
         throw new Error('Your account has been disabled. Contact your administrator.')
@@ -115,15 +141,12 @@ export const AuthProvider = ({ children }) => {
       toast.success('Signed in successfully')
       return data
     } catch (error) {
-      // Single, accurate message — no "success" toast ever fires for a disabled account
       if (error.message === 'Your account has been disabled. Contact your administrator.') {
         toast.error(error.message)
       } else {
         toast.error(error.message || 'Failed to sign in')
       }
       throw error
-    } finally {
-      signingInRef.current = false
     }
   }
 
@@ -180,6 +203,7 @@ export const AuthProvider = ({ children }) => {
       setUser(null)
       setProfile(null)
       setMustChangePassword(false)
+      loadedUserIdRef.current = null
       toast.success('Signed out successfully')
     } catch (error) {
       toast.error(error.message || 'Failed to sign out')
@@ -207,7 +231,7 @@ export const AuthProvider = ({ children }) => {
       if (error) throw error
       await supabase.auth.updateUser({ data: { must_change_password: false } })
       setMustChangePassword(false)
-      await fetchProfile(user.id, user, { toastDisabled: false })
+      await fetchProfile(user.id, user, { silent: false })
       toast.success('Password updated successfully')
     } catch (error) {
       toast.error(error.message || 'Failed to update password')
@@ -246,7 +270,7 @@ export const AuthProvider = ({ children }) => {
     resetPassword,
     updatePasswordAndClearFlag,
     updateProfile,
-    refreshProfile: () => fetchProfile(user?.id, user, { toastDisabled: false }),
+    refreshProfile: () => fetchProfile(user?.id, user, { silent: false }),
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
