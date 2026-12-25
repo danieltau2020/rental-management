@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import { useSettings } from '../../context/SettingsContext'
+import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { Card, Button, Input, Select, Spinner, EmptyState, Badge, Table } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
 import { Plus, Search, CreditCard, Download, Mail, Eye, Edit, Trash2 } from 'lucide-react'
-import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import toast from 'react-hot-toast'
 
 const PAYMENT_METHODS = ['bank_transfer', 'online_payment', 'cash', 'check', 'other']
@@ -25,6 +26,7 @@ const PaymentList = () => {
   const [statusFilter, setStatusFilter] = useState('')
   const [methodFilter, setMethodFilter] = useState('')
   const { profile } = useAuth()
+  const { settings } = useSettings()
   const navigate = useNavigate()
   const isTenant = profile?.role === 'tenant'
 
