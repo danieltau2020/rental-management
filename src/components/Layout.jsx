@@ -30,13 +30,13 @@ const Layout = () => {
   }
 
   const navigation = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
-    { name: 'Properties', href: '/properties', icon: Building2, roles: ['admin', 'property_manager', 'staff'] },
-    { name: 'Tenants', href: '/tenants', icon: Users, roles: ['admin', 'property_manager', 'staff'] },
-    { name: 'Payments', href: '/payments', icon: CreditCard, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
-    { name: 'Maintenance', href: '/maintenance', icon: Wrench, roles: ['admin', 'property_manager', 'staff', 'tenant'] },
-    { name: 'User Management', href: '/settings/users', icon: UserCog, roles: ['admin'] },
-    { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin'] },
+    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'property_manager', 'staff', 'tenant'], end: true },
+    { name: 'Properties', href: '/properties', icon: Building2, roles: ['admin', 'property_manager', 'staff'], end: true },
+    { name: 'Tenants', href: '/tenants', icon: Users, roles: ['admin', 'property_manager', 'staff'], end: true },
+    { name: 'Payments', href: '/payments', icon: CreditCard, roles: ['admin', 'property_manager', 'staff', 'tenant'], end: true },
+    { name: 'Maintenance', href: '/maintenance', icon: Wrench, roles: ['admin', 'property_manager', 'staff', 'tenant'], end: true },
+    { name: 'User Management', href: '/settings/users', icon: UserCog, roles: ['admin'], end: true },
+    { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin'], end: true },
   ]
 
   const filteredNavigation = navigation.filter(item => 
@@ -129,6 +129,7 @@ const SidebarContent = ({ navigation, onClose, onSignOut }) => {
           <NavLink
             key={item.name}
             to={item.href}
+            end={item.end}
             onClick={onClose}
             className={({ isActive }) =>
               clsx(
