@@ -1,0 +1,370 @@
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../context/AuthContext'
+import { Card, Badge, Spinner } from '../../components/ui'
+import { formatCurrency, formatDate } from '../../lib/format'
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend
+} from 'recharts'
+import {
+  DollarSign,
+  Building2,
+  Users,
+  Wrench,
+  TrendingUp,
+  AlertCircle
+} from 'lucide-react'
+
+const Dashboard = () => {
+  const [loading, setLoading] = useState(true)
+  const [stats, setStats] = useState({
+    totalRevenue: 0,
+    occupancyRate: 0,
+    totalProperties: 0,
+    totalTenants: 0,
+    pendingMaintenance: 0
+  })
+  const [revenueData, setRevenueData] = useState([])
+  const [occupancyData, setOccupancyData] = useState([])
+  const [recentPayments, setRecentPayments] = useState([])
+  const [recentMaintenance, setRecentMaintenance] = useState([])
+  const { profile } = useAuth()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    fetchDashboardData()
+  }, [])
+
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true)
+
+      // Fetch properties stats
+      const { data: properties, error: propertiesError } = await supabase
+        .from('property_stats')
+        .select('*')
+
+      if (propertiesError) throw propertiesError
+
+      const totalProperties = properties?.length || 0
+      const totalUnits = properties?.reduce((sum, p) => sum + p.total_units, 0) || 0
+      const occupiedUnits = properties?.reduce((sum, p) => sum + p.occupied_units, 0) || 0
+      const occupancyRate = totalUnits > 0 ? Math.round((occupiedUnits / totalUnits) * 100) : 0
+      const monthlyRevenue = properties?.reduce((sum, p) => sum + parseFloat(p.monthly_revenue), 0) || 0
+
+      // Fetch tenants count
+      const { count: tenantsCount, error: tenantsError } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('role', 'tenant')
+
+      if (tenantsError) throw tenantsError
+
+      // Fetch pending maintenance
+      const { count: pendingMaintenance, error: maintenanceError } = await supabase
+        .from('maintenance_requests')
+        .select('*', { count: 'exact', head: true })
+        .in('status', ['pending', 'in_progress'])
+
+      if (maintenanceError) throw maintenanceError
+
+      // Fetch recent payments
+      const { data: payments, error: paymentsError } = await supabase
+        .from('payments')
+        .select(`
+          *,
+          lease:leases(
+            tenant:profiles!tenant_id(full_name),
+            unit:units(unit_number, property:properties(name))
+          )
+        `)
+        .order('payment_date', { ascending: false })
+        .limit(5)
+
+      if (paymentsError) throw paymentsError
+
+      // Fetch recent maintenance requests
+      const { data: maintenance, error: recentMaintenanceError } = await supabase
+        .from('maintenance_requests')
+        .select(`
+          *,
+          unit:units(unit_number, property:properties(name))
+        `)
+        .order('created_at', { ascending: false })
+        .limit(5)
+
+      if (recentMaintenanceError) throw recentMaintenanceError
+
+      // Calculate total revenue (last 6 months)
+      const sixMonthsAgo = new Date()
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+
+      const { data: allPayments, error: allPaymentsError } = await supabase
+        .from('payments')
+        .select('amount, payment_date')
+        .gte('payment_date', sixMonthsAgo.toISOString().split('T')[0])
+        .eq('status', 'completed')
+
+      if (allPaymentsError) throw allPaymentsError
+
+      const totalRevenue = allPayments?.reduce((sum, p) => sum + parseFloat(p.amount), 0) || 0
+
+      // Prepare revenue chart data
+      const revenueByMonth = {}
+      allPayments?.forEach(payment => {
+        const month = new Date(payment.payment_date).toLocaleString('default', { month: 'short' })
+        revenueByMonth[month] = (revenueByMonth[month] || 0) + parseFloat(payment.amount)
+      })
+
+      const revenueChartData = Object.entries(revenueByMonth).map(([month, amount]) => ({
+        month,
+        revenue: amount
+      }))
+
+      // Prepare occupancy chart data
+      const occupancyChartData = properties?.map(p => ({
+        name: p.name,
+        occupied: p.occupied_units,
+        available: p.total_units - p.occupied_units
+      })) || []
+
+      setStats({
+        totalRevenue,
+        occupancyRate,
+        totalProperties,
+        totalTenants: tenantsCount || 0,
+        pendingMaintenance: pendingMaintenance || 0
+      })
+
+      setRevenueData(revenueChartData)
+      setOccupancyData(occupancyChartData)
+      setRecentPayments(payments || [])
+      setRecentMaintenance(maintenance || [])
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Spinner size="lg" />
+      </div>
+    )
+  }
+
+  const COLORS = ['#1d55f5', '#22c55e', '#f59e0b', '#ef4444']
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
+        <p className="text-gray-600 mt-1">Welcome back, {profile?.full_name}</p>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/payments')}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Total Revenue</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {formatCurrency(stats.totalRevenue)}
+              </p>
+              <p className="text-xs text-success-600 mt-2 flex items-center">
+                <TrendingUp className="h-3 w-3 mr-1" />
+                Last 6 months
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-lg bg-success-100 flex items-center justify-center">
+              <DollarSign className="h-6 w-6 text-success-600" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/properties')}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Occupancy Rate</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">{stats.occupancyRate}%</p>
+              <p className="text-xs text-gray-500 mt-2">
+                {stats.totalProperties} {stats.totalProperties === 1 ? 'property' : 'properties'}
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-lg bg-primary-100 flex items-center justify-center">
+              <Building2 className="h-6 w-6 text-primary-600" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/tenants')}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Total Tenants</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">{stats.totalTenants}</p>
+              <p className="text-xs text-gray-500 mt-2">Active leases</p>
+            </div>
+            <div className="h-12 w-12 rounded-lg bg-blue-100 flex items-center justify-center">
+              <Users className="h-6 w-6 text-blue-600" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/maintenance')}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Pending Maintenance</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">{stats.pendingMaintenance}</p>
+              <p className="text-xs text-warning-600 mt-2 flex items-center">
+                <AlertCircle className="h-3 w-3 mr-1" />
+                Requires attention
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-lg bg-warning-100 flex items-center justify-center">
+              <Wrench className="h-6 w-6 text-warning-600" />
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Revenue Overview</h3>
+          {revenueData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={revenueData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="month" />
+                <YAxis />
+                <Tooltip formatter={(value) => formatCurrency(value)} />
+                <Bar dataKey="revenue" fill="#1d55f5" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-[300px] flex items-center justify-center text-gray-500">
+              No revenue data available
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Property Occupancy</h3>
+          {occupancyData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={occupancyData}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="occupied"
+                >
+                  {occupancyData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-[300px] flex items-center justify-center text-gray-500">
+              No occupancy data available
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Recent Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">Recent Payments</h3>
+            <button
+              onClick={() => navigate('/payments')}
+              className="text-sm text-primary-500 hover:text-primary-600"
+            >
+              View all
+            </button>
+          </div>
+          <div className="space-y-3">
+            {recentPayments.length > 0 ? (
+              recentPayments.map((payment) => (
+                <div key={payment.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <div>
+                    <p className="font-medium text-gray-900">{payment.lease?.tenant?.full_name}</p>
+                    <p className="text-sm text-gray-500">
+                      {payment.lease?.unit?.property?.name} - Unit {payment.lease?.unit?.unit_number}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold text-gray-900">{formatCurrency(payment.amount)}</p>
+                    <p className="text-xs text-gray-500">{formatDate(payment.payment_date)}</p>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-center text-gray-500 py-8">No recent payments</p>
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">Recent Maintenance</h3>
+            <button
+              onClick={() => navigate('/maintenance')}
+              className="text-sm text-primary-500 hover:text-primary-600"
+            >
+              View all
+            </button>
+          </div>
+          <div className="space-y-3">
+            {recentMaintenance.length > 0 ? (
+              recentMaintenance.map((request) => (
+                <div key={request.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <div className="flex-1">
+                    <p className="font-medium text-gray-900">{request.title}</p>
+                    <p className="text-sm text-gray-500">
+                      {request.unit?.property?.name} - Unit {request.unit?.unit_number}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      request.status === 'pending' ? 'warning' :
+                      request.status === 'in_progress' ? 'info' :
+                      'success'
+                    }
+                  >
+                    {request.status.replace('_', ' ')}
+                  </Badge>
+                </div>
+              ))
+            ) : (
+              <p className="text-center text-gray-500 py-8">No maintenance requests</p>
+            )}
+          </div>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+export default Dashboard
