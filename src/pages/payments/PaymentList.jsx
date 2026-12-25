@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { Card, Button, Input, Select, Spinner, EmptyState, Badge, Table } from '../../components/ui'
-import { formatCurrency, formatDate } from '../../lib/format'
+import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
 import { Plus, Search, CreditCard, Download, Mail, Eye, Edit, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -89,7 +89,7 @@ const PaymentList = () => {
         amount: parseFloat(row.amount) || 0,
         monthlyRent: parseFloat(row.lease?.monthly_rent) || 0,
         lateFees: 0, // List view doesn't calculate late fees
-        paymentMethod: row.payment_method || 'unknown'
+        paymentMethod: formatPaymentMethod(row.payment_method),
       }
 
       const doc = generateReceiptPDF(receiptData, settings || {})
@@ -163,7 +163,7 @@ const PaymentList = () => {
     },
     {
       header: 'Method',
-      cell: (r) => (r.payment_method || '—').replace('_', ' '),
+      cell: (r) => formatPaymentMethod(r.payment_method),
     },
     {
       header: 'Status',

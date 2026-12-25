@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { Card, Badge, Spinner, Button } from '../../components/ui'
-import { formatCurrency, formatDate } from '../../lib/format'
+import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
 import { ArrowLeft, Download, Mail, User, Building2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -62,7 +62,7 @@ const PaymentDetails = () => {
         amount: parseFloat(payment.amount) || 0,
         monthlyRent: parseFloat(payment.lease?.monthly_rent) || 0,
         lateFees: 0, // Details view doesn't recalculate late fees
-        paymentMethod: payment.payment_method || 'unknown'
+        paymentMethod: formatPaymentMethod(payment.payment_method),
       }
 
       const doc = generateReceiptPDF(receiptData, settings || {})

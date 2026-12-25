@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import { Button, Input, Select, Card, Spinner } from '../../components/ui'
 import { ArrowLeft } from 'lucide-react'
-import { formatCurrency, formatDate } from '../../lib/format'
+import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { sendReceiptEmail } from '../../lib/email'
 import { PAYMENT_METHODS } from '../../lib/constants'
@@ -120,7 +120,7 @@ const RecordPayment = () => {
         amount: totalAmount,
         monthlyRent: data.amount,
         lateFees: lateFees,
-        paymentMethod: data.payment_method
+        paymentMethod: formatPaymentMethod(data.payment_method),
       }
 
       const doc = generateReceiptPDF(receiptData, settings)
