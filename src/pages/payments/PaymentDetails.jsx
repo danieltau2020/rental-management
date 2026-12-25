@@ -2,16 +2,15 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import { useSettings } from '../../context/SettingsContext'
+import { generateReceiptPDF } from '../../lib/pdf'
 import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
 import { ArrowLeft, Download, Mail, User, Building2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const STATUS_COLORS = {
-  pending: 'warning',
-  completed: 'success',
-  failed: 'error',
-  refunded: 'default',
+  pending: 'warning', completed: 'success', failed: 'error', refunded: 'default',
 }
 
 const PaymentDetails = () => {
@@ -20,6 +19,7 @@ const PaymentDetails = () => {
   const { id } = useParams()
   const navigate = useNavigate()
   const { profile } = useAuth()
+  const { settings } = useSettings()
 
   useEffect(() => { fetchPayment() }, [id])
 
@@ -31,10 +31,7 @@ const PaymentDetails = () => {
         .select(`
           *,
           lease:leases(
-            id,
-            monthly_rent,
-            start_date,
-            end_date,
+            id, monthly_rent, start_date, end_date,
             tenant:profiles!tenant_id(id, full_name, email, phone),
             unit:units(id, unit_number, property:properties(id, name, address, city, state))
           )
@@ -52,9 +49,15 @@ const PaymentDetails = () => {
     }
   }
 
+  // ✅ Real download — uses the same generator Record Payment uses
   const handleDownload = () => {
-    toast.success('Downloading receipt...')
-    // In production: call generatePDF(payment)
+    try {
+      generateReceiptPDF(payment, settings)
+      toast.success('Receipt downloaded')
+    } catch (error) {
+      console.error('PDF generation failed:', error)
+      toast.error('Failed to generate receipt')
+    }
   }
 
   const handleEmail = () => {
@@ -91,9 +94,7 @@ const PaymentDetails = () => {
             <Button variant="outline" onClick={handleEmail}>
               <Mail className="h-4 w-4 mr-2" /> Email Receipt
             </Button>
-            <Button onClick={() => navigate(`/payments/${id}/edit`)}>
-              Edit Payment
-            </Button>
+            <Button onClick={() => navigate(`/payments/${id}/edit`)}>Edit Payment</Button>
           </div>
         )}
       </div>
