@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { Card, Badge, Spinner } from '../../components/ui'
+import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
 import {
   BarChart,
@@ -23,8 +23,13 @@ import {
   Users,
   Wrench,
   TrendingUp,
-  AlertCircle
+  AlertCircle,
+  Home,
+  CreditCard,
+  FileText,
+  Plus
 } from 'lucide-react'
+import LeaseTimeline from '../../components/LeaseTimeline'
 
 const Dashboard = () => {
   const [loading, setLoading] = useState(true)
@@ -39,47 +44,46 @@ const Dashboard = () => {
   const [occupancyData, setOccupancyData] = useState([])
   const [recentPayments, setRecentPayments] = useState([])
   const [recentMaintenance, setRecentMaintenance] = useState([])
+  const [myLease, setMyLease] = useState(null)
+  const [myPayments, setMyPayments] = useState([])
+  const [myMaintenance, setMyMaintenance] = useState([])
   const { profile } = useAuth()
   const navigate = useNavigate()
 
   useEffect(() => {
-    fetchDashboardData()
-  }, [])
+    if (profile?.role === 'tenant') {
+      fetchTenantDashboard()
+    } else {
+      fetchAdminDashboard()
+    }
+  }, [profile])
 
-  const fetchDashboardData = async () => {
+  const fetchAdminDashboard = async () => {
     try {
       setLoading(true)
 
-      // Fetch properties stats
       const { data: properties, error: propertiesError } = await supabase
         .from('property_stats')
         .select('*')
-
       if (propertiesError) throw propertiesError
 
       const totalProperties = properties?.length || 0
       const totalUnits = properties?.reduce((sum, p) => sum + p.total_units, 0) || 0
       const occupiedUnits = properties?.reduce((sum, p) => sum + p.occupied_units, 0) || 0
       const occupancyRate = totalUnits > 0 ? Math.round((occupiedUnits / totalUnits) * 100) : 0
-      const monthlyRevenue = properties?.reduce((sum, p) => sum + parseFloat(p.monthly_revenue), 0) || 0
 
-      // Fetch tenants count
       const { count: tenantsCount, error: tenantsError } = await supabase
         .from('profiles')
         .select('*', { count: 'exact', head: true })
         .eq('role', 'tenant')
-
       if (tenantsError) throw tenantsError
 
-      // Fetch pending maintenance
       const { count: pendingMaintenance, error: maintenanceError } = await supabase
         .from('maintenance_requests')
         .select('*', { count: 'exact', head: true })
         .in('status', ['pending', 'in_progress'])
-
       if (maintenanceError) throw maintenanceError
 
-      // Fetch recent payments
       const { data: payments, error: paymentsError } = await supabase
         .from('payments')
         .select(`
@@ -91,22 +95,15 @@ const Dashboard = () => {
         `)
         .order('payment_date', { ascending: false })
         .limit(5)
-
       if (paymentsError) throw paymentsError
 
-      // Fetch recent maintenance requests
       const { data: maintenance, error: recentMaintenanceError } = await supabase
         .from('maintenance_requests')
-        .select(`
-          *,
-          unit:units(unit_number, property:properties(name))
-        `)
+        .select(`*, unit:units(unit_number, property:properties(name))`)
         .order('created_at', { ascending: false })
         .limit(5)
-
       if (recentMaintenanceError) throw recentMaintenanceError
 
-      // Calculate total revenue (last 6 months)
       const sixMonthsAgo = new Date()
       sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
 
@@ -115,12 +112,10 @@ const Dashboard = () => {
         .select('amount, payment_date')
         .gte('payment_date', sixMonthsAgo.toISOString().split('T')[0])
         .eq('status', 'completed')
-
       if (allPaymentsError) throw allPaymentsError
 
       const totalRevenue = allPayments?.reduce((sum, p) => sum + parseFloat(p.amount), 0) || 0
 
-      // Prepare revenue chart data
       const revenueByMonth = {}
       allPayments?.forEach(payment => {
         const month = new Date(payment.payment_date).toLocaleString('default', { month: 'short' })
@@ -132,27 +127,67 @@ const Dashboard = () => {
         revenue: amount
       }))
 
-      // Prepare occupancy chart data
       const occupancyChartData = properties?.map(p => ({
         name: p.name,
         occupied: p.occupied_units,
         available: p.total_units - p.occupied_units
       })) || []
 
-      setStats({
-        totalRevenue,
-        occupancyRate,
-        totalProperties,
-        totalTenants: tenantsCount || 0,
-        pendingMaintenance: pendingMaintenance || 0
-      })
-
+      setStats({ totalRevenue, occupancyRate, totalProperties, totalTenants: tenantsCount || 0, pendingMaintenance: pendingMaintenance || 0 })
       setRevenueData(revenueChartData)
       setOccupancyData(occupancyChartData)
       setRecentPayments(payments || [])
       setRecentMaintenance(maintenance || [])
     } catch (error) {
       console.error('Error fetching dashboard data:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const fetchTenantDashboard = async () => {
+    try {
+      setLoading(true)
+
+      // Get tenant's active lease
+      const { data: leases, error: leasesError } = await supabase
+        .from('leases')
+        .select(`
+          *,
+          unit:units(
+            *,
+            property:properties(name, address, city, state)
+          )
+        `)
+        .eq('tenant_id', profile.id)
+        .eq('status', 'active')
+        .single()
+      if (leasesError && leasesError.code !== 'PGRST116') throw leasesError
+      setMyLease(leases)
+
+      // Get tenant's recent payments
+      if (leases) {
+        const { data: payments, error: paymentsError } = await supabase
+          .from('payments')
+          .select('*')
+          .eq('lease_id', leases.id)
+          .order('payment_date', { ascending: false })
+          .limit(5)
+        if (paymentsError) throw paymentsError
+        setMyPayments(payments || [])
+      }
+
+      // Get tenant's recent maintenance requests
+      const { data: maintenance, error: maintenanceError } = await supabase
+        .from('maintenance_requests')
+        .select(`*, unit:units(unit_number, property:properties(name))`)
+        .eq('tenant_id', profile.id)
+        .order('created_at', { ascending: false })
+        .limit(5)
+      if (maintenanceError) throw maintenanceError
+      setMyMaintenance(maintenance || [])
+    } catch (error) {
+      console.error('Error fetching tenant dashboard:', error)
     } finally {
       setLoading(false)
     }
@@ -166,6 +201,139 @@ const Dashboard = () => {
     )
   }
 
+  // ==================== TENANT DASHBOARD ====================
+  if (profile?.role === 'tenant') {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
+          <p className="text-gray-600 mt-1">Welcome back, {profile?.full_name}</p>
+        </div>
+
+        {/* My Lease */}
+        {myLease ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
+              <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                <Home className="h-5 w-5 mr-2 text-primary-500" />
+                My Current Lease
+              </h3>
+              <div className="space-y-3">
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Property</span>
+                  <span className="font-medium">{myLease.unit?.property?.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Unit</span>
+                  <span className="font-medium">{myLease.unit?.unit_number}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Monthly Rent</span>
+                  <span className="font-semibold text-gray-900">{formatCurrency(myLease.monthly_rent)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Lease Period</span>
+                  <span className="font-medium">
+                    {formatDate(myLease.start_date)} - {formatDate(myLease.end_date)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Status</span>
+                  <Badge variant="success">{myLease.status}</Badge>
+                </div>
+              </div>
+            </Card>
+
+            <LeaseTimeline lease={myLease} />
+          </div>
+        ) : (
+          <Card>
+            <div className="text-center py-8">
+              <Home className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Active Lease</h3>
+              <p className="text-gray-500">You don't have an active lease. Contact your property manager.</p>
+            </div>
+          </Card>
+        )}
+
+        {/* Quick Actions */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/payments')}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center">
+                  <CreditCard className="h-5 w-5 mr-2 text-success-500" />
+                  My Payments
+                </h3>
+                <p className="text-sm text-gray-500">View your payment history</p>
+              </div>
+              <div className="h-12 w-12 rounded-lg bg-success-100 flex items-center justify-center">
+                <CreditCard className="h-6 w-6 text-success-600" />
+              </div>
+            </div>
+            <div className="mt-4 pt-4 border-t">
+              {myPayments.length > 0 ? (
+                <div className="space-y-2">
+                  {myPayments.slice(0, 3).map((payment) => (
+                    <div key={payment.id} className="flex justify-between text-sm">
+                      <span className="text-gray-500">{formatDate(payment.payment_date)}</span>
+                      <span className="font-medium">{formatCurrency(payment.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500 text-center">No payments yet</p>
+              )}
+            </div>
+          </Card>
+
+          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/maintenance')}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center">
+                  <Wrench className="h-5 w-5 mr-2 text-warning-500" />
+                  My Maintenance Requests
+                </h3>
+                <p className="text-sm text-gray-500">View and submit maintenance requests</p>
+              </div>
+              <div className="h-12 w-12 rounded-lg bg-warning-100 flex items-center justify-center">
+                <Wrench className="h-6 w-6 text-warning-600" />
+              </div>
+            </div>
+            <div className="mt-4 pt-4 border-t">
+              {myMaintenance.length > 0 ? (
+                <div className="space-y-2">
+                  {myMaintenance.slice(0, 3).map((request) => (
+                    <div key={request.id} className="flex justify-between items-center text-sm">
+                      <span className="text-gray-500 truncate">{request.title}</span>
+                      <Badge variant={
+                        request.status === 'pending' ? 'warning' :
+                        request.status === 'in_progress' ? 'info' : 'success'
+                      }>
+                        {request.status.replace('_', ' ')}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500 text-center">No requests yet</p>
+              )}
+            </div>
+          </Card>
+        </div>
+
+        {/* Submit Maintenance Button */}
+        <div className="flex justify-center">
+          <Button onClick={() => navigate('/maintenance')} className="px-8">
+            <Plus className="h-5 w-5 mr-2" />
+            Submit Maintenance Request
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  // ==================== ADMIN / MANAGER / STAFF DASHBOARD ====================
   const COLORS = ['#1d55f5', '#22c55e', '#f59e0b', '#ef4444']
 
   return (
