@@ -124,11 +124,22 @@ export const AuthProvider = ({ children }) => {
   const signUp = async (email, password, fullName, phone) => {
     try {
       const { data, error } = await supabase.auth.signUp({
-        email, password,
-        options: { data: { full_name: fullName, phone }, emailRedirectTo: `${window.location.origin}/auth/callback` }
+        email,
+        password,
+        options: {
+          data: { full_name: fullName, phone },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
       })
       if (error) throw error
-      toast.success('Account created! Please check your email for verification.')
+
+      if (data.session) {
+        // Email confirmation is OFF -> user is already signed in
+        toast.success('Account created!')
+      } else {
+        // Email confirmation is ON -> they must verify
+        toast.success('Account created! Please check your email to verify.')
+      }
       return data
     } catch (error) {
       toast.error(error.message || 'Failed to create account')

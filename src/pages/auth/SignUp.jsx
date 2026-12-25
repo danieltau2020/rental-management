@@ -16,8 +16,14 @@ const SignUp = () => {
   const onSubmit = async (data) => {
     setLoading(true)
     try {
-      await signUp(data.email, data.password, data.fullName, data.phone)
-      navigate('/verify-email', { state: { email: data.email } })
+      const result = await signUp(data.email, data.password, data.fullName, data.phone)
+      if (result?.session) {
+        // Confirmation disabled -> already logged in, go straight to dashboard
+        navigate('/dashboard', { replace: true })
+      } else {
+        // Confirmation enabled -> ask them to verify
+        navigate('/verify-email', { state: { email: data.email } })
+      }
     } catch (error) {
       console.error('Sign up error:', error)
     } finally {
