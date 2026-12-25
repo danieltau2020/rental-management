@@ -51,11 +51,23 @@ const PaymentDetails = () => {
 
   const handleDownload = () => {
     try {
-      const doc = generateReceiptPDF(payment, settings)
-      
+      // Construct the exact shape RecordPayment uses
+      const receiptData = {
+        id: payment.id,
+        referenceNumber: payment.reference_number || payment.id,
+        payment_date: payment.payment_date,
+        tenantName: payment.lease?.tenant?.full_name || 'Unknown',
+        propertyName: payment.lease?.unit?.property?.name || 'Unknown',
+        unitNumber: payment.lease?.unit?.unit_number || 'Unknown',
+        amount: parseFloat(payment.amount) || 0,
+        monthlyRent: parseFloat(payment.lease?.monthly_rent) || 0,
+        lateFees: 0, // Details view doesn't recalculate late fees
+        paymentMethod: payment.payment_method || 'unknown'
+      }
+
+      const doc = generateReceiptPDF(receiptData, settings || {})
       if (doc && typeof downloadPDF === 'function') {
-        const filename = `receipt-${payment.reference_number || payment.id}.pdf`
-        downloadPDF(doc, filename)
+        downloadPDF(doc, `receipt-${payment.id}.pdf`)
       }
       
       toast.success('Receipt downloaded')

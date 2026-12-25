@@ -74,15 +74,25 @@ const PaymentList = () => {
     }
   }
 
-  const handleDownload = (payment) => {
+  const handleDownload = (row) => {
     try {
-      // 1. Generate the PDF document in memory
-      const doc = generateReceiptPDF(payment, settings)
-      
-      // 2. Trigger the actual download
+      // Construct the exact shape RecordPayment uses
+      const receiptData = {
+        id: row.id,
+        referenceNumber: row.reference_number || row.id,
+        payment_date: row.payment_date,
+        tenantName: row.lease?.tenant?.full_name || 'Unknown',
+        propertyName: row.lease?.unit?.property?.name || 'Unknown',
+        unitNumber: row.lease?.unit?.unit_number || 'Unknown',
+        amount: parseFloat(row.amount) || 0,
+        monthlyRent: parseFloat(row.lease?.monthly_rent) || 0,
+        lateFees: 0, // List view doesn't calculate late fees
+        paymentMethod: row.payment_method || 'unknown'
+      }
+
+      const doc = generateReceiptPDF(receiptData, settings || {})
       if (doc && typeof downloadPDF === 'function') {
-        const filename = `receipt-${payment.reference_number || payment.id}.pdf`
-        downloadPDF(doc, filename)
+        downloadPDF(doc, `receipt-${row.id}.pdf`)
       }
       
       toast.success('Receipt downloaded')
