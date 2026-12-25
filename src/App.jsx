@@ -12,6 +12,8 @@ import VerifyEmail from './pages/auth/VerifyEmail'
 import ForgotPassword from './pages/auth/ForgotPassword'
 import ResetPassword from './pages/auth/ResetPassword'
 import AuthCallback from './pages/auth/AuthCallback'
+import ChangePassword from './pages/auth/ChangePassword'
+import Users from './pages/settings/Users'
 
 // Main pages
 import Dashboard from './pages/dashboard/Dashboard'
@@ -104,6 +106,17 @@ function App() {
                 </ProtectedRoute>
               } />
             </Route>
+
+            <Route path="change-password" element={
+              <ProtectedRoute>
+                <ChangePassword />
+              </ProtectedRoute>
+            } />
+            <Route path="settings/users" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <Users />
+              </ProtectedRoute>
+            } />
             
             {/* Catch all */}
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -21,7 +21,8 @@ import {
   Save, 
   Image as ImageIcon,
   AlertCircle,
-  CheckCircle2
+  CheckCircle2,
+  Users as UsersIcon
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -52,6 +53,7 @@ const Settings = () => {
         tax_rate: settings.tax_rate || 0,
         late_fee_percentage: settings.late_fee_percentage || 5,
         grace_period_days: settings.grace_period_days || 5,
+        allow_public_signup: settings.allow_public_signup ?? true,
       })
       setLogoPreview(settings.company_logo_url)
       setLoading(false)
@@ -62,7 +64,6 @@ const Settings = () => {
     const file = event.target.files?.[0]
     if (!file) return
 
-    // Validate file
     if (file.size > 5 * 1024 * 1024) {
       toast.error('Image must be less than 5MB')
       return
@@ -75,12 +76,10 @@ const Settings = () => {
 
     setUploading(true)
     try {
-      // Create preview
       const reader = new FileReader()
       reader.onloadend = () => setLogoPreview(reader.result)
       reader.readAsDataURL(file)
 
-      // Upload to Supabase storage
       const fileExt = file.name.split('.').pop()
       const fileName = `logo-${Date.now()}.${fileExt}`
       const filePath = `company-logos/${fileName}`
@@ -91,7 +90,6 @@ const Settings = () => {
 
       if (uploadError) throw uploadError
 
-      // Get public URL
       const { data: { publicUrl } } = supabase.storage
         .from('company-logos')
         .getPublicUrl(filePath)
@@ -124,6 +122,7 @@ const Settings = () => {
         tax_rate: parseFloat(data.tax_rate) || 0,
         late_fee_percentage: parseFloat(data.late_fee_percentage) || 0,
         grace_period_days: parseInt(data.grace_period_days) || 0,
+        allow_public_signup: data.allow_public_signup ?? true,
       })
       
       await refreshSettings()
@@ -158,7 +157,6 @@ const Settings = () => {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      {/* Header */}
       <div>
         <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
         <p className="text-gray-600 mt-1">
@@ -166,7 +164,6 @@ const Settings = () => {
         </p>
       </div>
 
-      {/* Admin Notice */}
       <div className="bg-primary-50 border border-primary-200 rounded-lg p-4 flex items-start space-x-3">
         <CheckCircle2 className="h-5 w-5 text-primary-600 mt-0.5 flex-shrink-0" />
         <div>
@@ -192,7 +189,6 @@ const Settings = () => {
           </div>
 
           <div className="space-y-6">
-            {/* Logo Upload */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Company Logo
@@ -385,7 +381,6 @@ const Settings = () => {
             </div>
           </div>
 
-          {/* Example Calculation */}
           <div className="mt-6 bg-gray-50 rounded-lg p-4 border border-gray-200">
             <h4 className="text-sm font-medium text-gray-900 mb-2">Example Calculation</h4>
             <p className="text-sm text-gray-600">
@@ -441,6 +436,51 @@ const Settings = () => {
           </div>
         </Card>
 
+        {/* Access Control - Public Signup Toggle */}
+        <Card>
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="h-10 w-10 rounded-lg bg-purple-100 flex items-center justify-center">
+              <UsersIcon className="h-5 w-5 text-purple-600" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Access Control</h2>
+              <p className="text-sm text-gray-500">Control who can create accounts</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200">
+            <div>
+              <p className="font-medium text-gray-900">Allow Public Sign Up</p>
+              <p className="text-sm text-gray-500 mt-1">
+                When disabled, the "Create Account" link is hidden from the sign-in screen. 
+                Only admins can create user accounts via User Management.
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input 
+                type="checkbox" 
+                className="sr-only peer"
+                {...register('allow_public_signup')} 
+              />
+              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-500"></div>
+            </label>
+          </div>
+
+          <div className="mt-4 bg-purple-50 border border-purple-200 rounded-lg p-4">
+            <div className="flex items-start space-x-3">
+              <AlertCircle className="h-5 w-5 text-purple-600 mt-0.5 flex-shrink-0" />
+              <div className="text-sm text-purple-900">
+                <p className="font-medium mb-1">How it works</p>
+                <ul className="space-y-1 text-purple-800">
+                  <li>• <strong>Enabled:</strong> Anyone can create an account from the sign-in page (first user becomes admin)</li>
+                  <li>• <strong>Disabled:</strong> Only admins can create accounts via the User Management page</li>
+                  <li>• Users created by admins receive a temporary password and must change it on first sign-in</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </Card>
+
         {/* Action Buttons */}
         <div className="flex items-center justify-between pt-4 border-t">
           <div className="text-sm text-gray-500">
@@ -461,7 +501,17 @@ const Settings = () => {
               type="button"
               variant="secondary"
               onClick={() => {
-                reset()
+                reset({
+                  company_name: settings.company_name || '',
+                  company_email: settings.company_email || '',
+                  company_phone: settings.company_phone || '',
+                  company_address: settings.company_address || '',
+                  company_logo_url: settings.company_logo_url || '',
+                  tax_rate: settings.tax_rate || 0,
+                  late_fee_percentage: settings.late_fee_percentage || 5,
+                  grace_period_days: settings.grace_period_days || 5,
+                  allow_public_signup: settings.allow_public_signup ?? true,
+                })
                 setLogoPreview(settings?.company_logo_url || null)
               }}
               disabled={!isDirty}
