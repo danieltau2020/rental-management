@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { Card, Button, Input, Select, Spinner, EmptyState, Badge, Table } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
-import { Plus, Search, CreditCard, Download, Mail } from 'lucide-react'
+import { Plus, Search, CreditCard, Download, Mail, Eye, Edit, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const PAYMENT_METHODS = ['bank_transfer', 'online_payment', 'cash', 'check', 'other']
@@ -84,6 +84,19 @@ const PaymentList = () => {
     toast.error('Email functionality not yet configured')
   }
 
+  const handleDelete = async (payment) => {
+    if (!window.confirm(`Delete payment of ${formatCurrency(payment.amount)}? This cannot be undone.`)) return
+    try {
+      const { error } = await supabase.from('payments').delete().eq('id', payment.id)
+      if (error) throw error
+      toast.success('Payment deleted')
+      fetchPayments()
+    } catch (error) {
+      console.error('deletePayment', error)
+      toast.error('Failed to delete payment')
+    }
+  }
+
   const filtered = payments.filter(p => {
     const tenantName = p.lease?.tenant?.full_name?.toLowerCase() || ''
     const unitNumber = p.lease?.unit?.unit_number?.toLowerCase() || ''
@@ -140,6 +153,20 @@ const PaymentList = () => {
       cell: (r) => (
         <div className="flex space-x-2">
           <button
+            onClick={() => navigate(`/payments/${r.id}`)}
+            className="text-gray-400 hover:text-primary-500"
+            title="View details"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => navigate(`/payments/${r.id}/edit`)}
+            className="text-gray-400 hover:text-warning-600"
+            title="Edit payment"
+          >
+            <Edit className="h-4 w-4" />
+          </button>
+          <button
             onClick={() => handleDownload(r)}
             className="text-gray-400 hover:text-primary-500"
             title="Download receipt"
@@ -152,6 +179,13 @@ const PaymentList = () => {
             title="Email receipt"
           >
             <Mail className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => handleDelete(r)}
+            className="text-gray-400 hover:text-error-500"
+            title="Delete payment"
+          >
+            <Trash2 className="h-4 w-4" />
           </button>
         </div>
       ),

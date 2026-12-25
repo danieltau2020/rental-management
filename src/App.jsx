@@ -21,6 +21,8 @@ import PropertyDetails from './pages/properties/PropertyDetails'
 import TenantList from './pages/tenants/TenantList'
 import TenantDetails from './pages/tenants/TenantDetails'
 import PaymentList from './pages/payments/PaymentList'
+import PaymentDetails from './pages/payments/PaymentDetails'
+import EditPayment from './pages/payments/EditPayment'
 import RecordPayment from './pages/payments/RecordPayment'
 import RequestList from './pages/maintenance/RequestList'
 import RequestDetails from './pages/maintenance/RequestDetails'
@@ -85,6 +87,16 @@ function App() {
               <Route path="payments/record" element={
                 <ProtectedRoute allowedRoles={['admin', 'property_manager', 'staff']}>
                   <RecordPayment />
+                </ProtectedRoute>
+              } />
+              <Route path="payments/:id" element={
+                <ProtectedRoute allowedRoles={['admin', 'property_manager', 'staff', 'tenant']}>
+                  <PaymentDetails />
+                </ProtectedRoute>
+              } />
+              <Route path="payments/:id/edit" element={
+                <ProtectedRoute allowedRoles={['admin', 'property_manager', 'staff']}>
+                  <EditPayment />
                 </ProtectedRoute>
               } />
               
