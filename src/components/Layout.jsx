@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { 
   LayoutDashboard, 
   Building2, 
@@ -15,12 +15,14 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ROLE_LABELS } from '../lib/constants'
+import ErrorBoundary from './ErrorBoundary'
 import clsx from 'clsx'
 
 const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const handleSignOut = async () => {
     await signOut()
@@ -99,9 +101,11 @@ const Layout = () => {
           </div>
         </div>
 
-        {/* Page content */}
+        {/* Page content — wrapped in ErrorBoundary so a broken page never blanks the app */}
         <main className="p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          <ErrorBoundary key={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
     </div>
