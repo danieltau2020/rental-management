@@ -221,7 +221,7 @@ const PropertyList = () => {
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Occupancy:</span>
-                  <span className="font-medium">{property.occupancy_rate}%</span>
+                  <span className="font-medium">{property.occupancy_rate || 0}%</span>
                 </div>
               </div>
 
