@@ -13,7 +13,6 @@ import ForgotPassword from './pages/auth/ForgotPassword'
 import ResetPassword from './pages/auth/ResetPassword'
 import AuthCallback from './pages/auth/AuthCallback'
 import ChangePassword from './pages/auth/ChangePassword'
-import Users from './pages/settings/Users'
 
 // Main pages
 import Dashboard from './pages/dashboard/Dashboard'
@@ -26,6 +25,7 @@ import RecordPayment from './pages/payments/RecordPayment'
 import RequestList from './pages/maintenance/RequestList'
 import RequestDetails from './pages/maintenance/RequestDetails'
 import Settings from './pages/settings/Settings'
+import Users from './pages/settings/Users'
 
 function App() {
   return (
@@ -41,8 +41,9 @@ function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
+            <Route path="/change-password" element={<ChangePassword />} />
             
-            {/* Protected routes */}
+            {/* Protected routes - all nested inside Layout */}
             <Route path="/" element={
               <ProtectedRoute>
                 <Layout />
@@ -99,24 +100,18 @@ function App() {
                 </ProtectedRoute>
               } />
               
-              {/* Settings - Admin only */}
+              {/* Settings */}
               <Route path="settings" element={
                 <ProtectedRoute allowedRoles={['admin']}>
                   <Settings />
                 </ProtectedRoute>
               } />
+              <Route path="settings/users" element={
+                <ProtectedRoute allowedRoles={['admin']}>
+                  <Users />
+                </ProtectedRoute>
+              } />
             </Route>
-
-            <Route path="change-password" element={
-              <ProtectedRoute>
-                <ChangePassword />
-              </ProtectedRoute>
-            } />
-            <Route path="settings/users" element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <Users />
-              </ProtectedRoute>
-            } />
             
             {/* Catch all */}
             <Route path="*" element={<Navigate to="/" replace />} />
