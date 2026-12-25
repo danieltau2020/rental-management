@@ -46,7 +46,16 @@ const PropertyList = () => {
 
   const handleCreate = () => {
     setEditingProperty(null)
-    reset()
+    reset({
+      name: '',
+      address: '',
+      city: '',
+      state: '',
+      zip_code: '',
+      property_type: '',
+      total_units: 1,
+      description: '',
+    })
     setIsModalOpen(true)
   }
 
