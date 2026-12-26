@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import { Card, Button, Input, Select, Spinner, Badge, Table } from '../../components/ui'
-import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
+import { formatCurrency, formatDate, formatPaymentMethod, formatPeriod } from '../../lib/format'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { Plus, Search, CreditCard, Download, Mail, Eye, Edit, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -37,11 +37,11 @@ const PaymentList = () => {
   const fetchPayments = async () => {
     try {
       setLoading(true)
-      let query = supabase
+        let query = supabase
         .from('payments')
         .select(`
           *,
-          invoice:invoice_view(id, amount_due, computed_late_fee),
+          invoice:invoice_view(id, period_month, amount_due, computed_late_fee),
           lease:leases(
             id,
             monthly_rent,
@@ -138,21 +138,9 @@ const PaymentList = () => {
       header: 'Date',
       cell: (r) => r.payment_date ? formatDate(r.payment_date) : '—',
     },
-        {
+    {
       header: 'Period',
-      cell: (r) => {
-        if (!r.invoice?.period_month) {
-          return <span className="text-gray-500 italic">Advance/Credit</span>;
-        }
-        // Dynamically format 'YYYY-MM' (e.g., '2026-12') to 'Dec 2026'
-        const [year, month] = r.invoice.period_month.split('-');
-        const date = new Date(parseInt(year), parseInt(month) - 1, 1);
-        return (
-          <span className="font-medium text-gray-900">
-            {date.toLocaleString('default', { month: 'short', year: 'numeric' })}
-          </span>
-        );
-      },
+      cell: (r) => <span className="font-medium text-gray-900">{formatPeriod(r.invoice?.period_month)}</span>
     },
     {
       header: 'Tenant',

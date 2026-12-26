@@ -53,3 +53,10 @@ export const formatPaymentMethod = (method) => {
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase())
 }
+
+export const formatPeriod = (periodMonth) => {
+  if (!periodMonth) return 'Advance/Credit'
+  const [year, month] = periodMonth.split('-')
+  const d = new Date(parseInt(year), parseInt(month) - 1, 1)
+  return d.toLocaleString('default', { month: 'short', year: 'numeric' })
+}
