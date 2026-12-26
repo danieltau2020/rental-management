@@ -212,35 +212,41 @@ const Dashboard = () => {
           <p className="text-gray-600 mt-1">Welcome back, {profile?.full_name}</p>
         </div>
 
-        {/* Outstanding Balance */}
-        {outstanding.balance > 0 && (
-          <Card className="border-l-4 border-error-500">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">Outstanding Balance</p>
-                <p className="text-2xl font-bold text-error-600">{formatCurrency(outstanding.balance)}</p>
-                {outstanding.overdueCount > 0 && (
-                  <p className="text-xs text-error-600 mt-1 flex items-center">
-                    <AlertCircle className="h-3 w-3 mr-1" />
-                    {outstanding.overdueCount} overdue month(s)
-                  </p>
-                )}
-              </div>
+        {/* Outstanding Balance — always visible */}
+        <Card className={outstanding.balance > 0 ? 'border-l-4 border-error-500' : 'border-l-4 border-success-500'}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Outstanding Balance</p>
+              {outstanding.balance > 0 ? (
+                <>
+                  <p className="text-2xl font-bold text-error-600">{formatCurrency(outstanding.balance)}</p>
+                  {outstanding.overdueCount > 0 && (
+                    <p className="text-xs text-error-600 mt-1 flex items-center">
+                      <AlertCircle className="h-3 w-3 mr-1" />
+                      {outstanding.overdueCount} overdue month(s)
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-2xl font-bold text-success-600">All Paid Up ✓</p>
+              )}
             </div>
-            {outstanding.rows.length > 0 && (
-              <div className="mt-3 pt-3 border-t space-y-1">
-                {outstanding.rows.map(r => (
-                  <div key={r.id} className="flex justify-between text-sm">
-                    <span className="text-gray-600">{r.period_month}</span>
-                    <span className={r.computed_status === 'overdue' ? 'text-error-600 font-medium' : 'text-gray-900'}>
-                      {formatCurrency(parseFloat(r.amount_due) - parseFloat(r.paid_amount) + parseFloat(r.computed_late_fee || 0))}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        )}
+          </div>
+          {outstanding.rows.length > 0 ? (
+            <div className="mt-3 pt-3 border-t space-y-1">
+              {outstanding.rows.map(r => (
+                <div key={r.id} className="flex justify-between text-sm">
+                  <span className="text-gray-600">{r.period_month}</span>
+                  <span className={r.computed_status === 'overdue' ? 'text-error-600 font-medium' : 'text-gray-900'}>
+                    {formatCurrency(parseFloat(r.amount_due) - parseFloat(r.paid_amount) + parseFloat(r.computed_late_fee || 0))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 pt-3 border-t text-sm text-success-600 text-center">No outstanding invoices</p>
+          )}
+        </Card>
 
         {/* My Lease */}
         {myLease ? (
