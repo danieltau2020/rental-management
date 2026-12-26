@@ -94,13 +94,16 @@ const Dashboard = () => {
           return { month: label, revenue: amount }
         })
 
-      // ✅ Portfolio-wide Occupied vs Available (true donut, not per-property share)
       const totalOccupied = properties?.reduce((s, p) => s + (p.occupied_units || 0), 0) || 0
       const totalAvailable = properties?.reduce(
         (s, p) => s + Math.max(0, (p.total_units || 0) - (p.occupied_units || 0)), 0
       ) || 0
+      // ✅ Name the occupied slice after the building when there's exactly one property;
+      //    for a multi-property portfolio fall back to a generic label (a single donut
+      //    can't carry N building names in its legend).
+      const occupiedLabel = properties?.length === 1 ? properties[0].name : 'Occupied'
       const occupancyChartData = [
-        { name: 'Occupied', value: totalOccupied },
+        { name: occupiedLabel, value: totalOccupied },
         { name: 'Available', value: totalAvailable },
       ].filter(d => d.value > 0)
 

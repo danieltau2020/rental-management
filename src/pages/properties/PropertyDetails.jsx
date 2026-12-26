@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { Card, Badge, Spinner, Button, Table, Modal, Input, Select, Textarea } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
-import { ArrowLeft, Building2, MapPin, Users, DollarSign, Plus, Edit, Trash2, Percent, TrendingUp } from 'lucide-react'
+import { ArrowLeft, Building2, MapPin, Users, DollarSign, Plus, Edit, Trash2, Home, TrendingUp } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const PropertyDetails = () => {
@@ -212,7 +212,7 @@ const PropertyDetails = () => {
               <p className="text-sm text-gray-500">Occupancy Rate</p>
               <p className="text-2xl font-bold text-gray-900 mt-1">{occupancyRate}%</p>
             </div>
-            <div className="h-12 w-12 rounded-lg bg-blue-100 flex items-center justify-center"><Percent className="h-6 w-6 text-blue-600" /></div>
+            <div className="h-12 w-12 rounded-lg bg-blue-100 flex items-center justify-center"><Home className="h-6 w-6 text-blue-600" /></div>
           </div>
         </Card>
         <Card>
