@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
-import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
+import { formatCurrency, formatDate, formatPaymentMethod, formatPeriod } from '../../lib/format'
 import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { ArrowLeft, Download, Mail, User, Building2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -30,7 +30,7 @@ const PaymentDetails = () => {
         .from('payments')
         .select(`
           *,
-          invoice:invoice_view(id, amount_due, computed_late_fee),
+          invoice:invoice_view(id, period_month, amount_due, computed_late_fee),
           lease:leases(
             id, monthly_rent, start_date, end_date,
             tenant:profiles!tenant_id(id, full_name, email, phone),
@@ -63,6 +63,7 @@ const PaymentDetails = () => {
         monthlyRent: parseFloat(payment.invoice?.amount_due ?? payment.lease?.monthly_rent) || 0,
         lateFees: parseFloat(payment.invoice?.computed_late_fee) || 0,
         paymentMethod: formatPaymentMethod(payment.payment_method),
+        periodMonth: formatPeriod(payment.invoice?.period_month), // ✅ Added
       }
 
       const doc = generateReceiptPDF(receiptData, settings || {})
@@ -123,7 +124,7 @@ const PaymentDetails = () => {
             <CreditCard className="h-5 w-5 mr-2 text-primary-500" /> Payment Information
           </h3>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-gray-500">Amount</p>
                 <p className="text-2xl font-bold text-gray-900">{formatCurrency(payment.amount)}</p>
@@ -139,6 +140,11 @@ const PaymentDetails = () => {
               <div>
                 <p className="text-sm text-gray-500">Reference Number</p>
                 <p className="font-medium text-gray-900">{payment.reference_number || '—'}</p>
+              </div>
+              {/* ✅ NEW: Period Row */}
+              <div>
+                <p className="text-sm text-gray-500">Period</p>
+                <p className="font-medium text-gray-900">{formatPeriod(payment.invoice?.period_month)}</p>
               </div>
             </div>
             {payment.notes && (

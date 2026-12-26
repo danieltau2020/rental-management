@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf'
 import 'jspdf-autotable'
-import { formatCurrency, formatDate } from './format'
+import { formatCurrency, formatDate, formatPeriod } from './format'
 
 export const generateReceiptPDF = (paymentData, settings) => {
   const doc = new jsPDF()
@@ -30,7 +30,15 @@ export const generateReceiptPDF = (paymentData, settings) => {
   doc.text(`Receipt Number: ${paymentData.referenceNumber || paymentData.id}`, 20, yPos)
   yPos += 7
   doc.text(`Date: ${formatDate(paymentData.payment_date)}`, 20, yPos)
-  yPos += 15
+  yPos += 7
+  
+  // ✅ NEW: Period line (e.g. "Period: Jan 2027")
+  if (paymentData.periodMonth) {
+    doc.text(`Period: ${paymentData.periodMonth}`, 20, yPos)
+    yPos += 8
+  } else {
+    yPos += 8
+  }
   
   // Tenant information
   doc.setFontSize(12)

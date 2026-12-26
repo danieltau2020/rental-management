@@ -7,7 +7,7 @@ import { useSettings } from '../../context/SettingsContext'
 import { Card, Button, Input, Select, Textarea, Spinner } from '../../components/ui'
 import { ArrowLeft } from 'lucide-react'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
-import { formatPaymentMethod } from '../../lib/format'
+import { formatPaymentMethod, formatPeriod } from '../../lib/format'
 import { fetchOpenInvoicesForLease } from '../../lib/invoices'
 import toast from 'react-hot-toast'
 
@@ -64,7 +64,7 @@ const RecordPayment = () => {
     setSubmitting(true)
     try {
       const lease = leases.find(l => l.id === data.lease_id)
-      let totalAmount = parseFloat(data.amount)
+      const totalAmount = parseFloat(data.amount)
       let paymentsCreated = 0
 
       if (autoAllocate) {
@@ -79,12 +79,15 @@ const RecordPayment = () => {
         if (invError) throw invError
 
         let remaining = totalAmount
-        
-        // 2. Loop through invoices and create payments
+
+        // 2. Loop through invoices and create payments (oldest first)
         for (const inv of openInvoices) {
           if (remaining <= 0) break
 
-          const balance = parseFloat(inv.amount_due) - parseFloat(inv.paid_amount) + parseFloat(inv.computed_late_fee || 0)
+          const balance =
+            parseFloat(inv.amount_due) -
+            parseFloat(inv.paid_amount) +
+            parseFloat(inv.computed_late_fee || 0)
           const payAmount = Math.min(remaining, balance)
 
           const { error } = await supabase
@@ -111,23 +114,74 @@ const RecordPayment = () => {
           return
         }
 
-        toast.success(`Payment allocated across ${paymentsCreated} invoice(s)`)
-        navigate('/invoices') // Go to invoices page to see updated status
+        // 3. If money remains after all open invoices are covered,
+        // record it as an unallocated credit (invoice_id = null)
+        // so it can be applied to future invoices (e.g. January).
+        if (remaining > 0.01) {
+          const { error: creditError } = await supabase
+            .from('payments')
+            .insert([{
+              lease_id: data.lease_id,
+              invoice_id: null,
+              amount: remaining,
+              payment_date: data.payment_date,
+              payment_method: data.payment_method,
+              reference_number: data.reference_number,
+              notes: `${data.notes || ''} [Unallocated credit]`.trim(),
+              recorded_by: profile.id,
+              status: 'completed',
+            }])
+          if (creditError) throw creditError
+          toast.success(
+            `Paid ${paymentsCreated} invoice(s). $${remaining.toFixed(2)} saved as credit for future rent.`
+          )
+        } else {
+          toast.success(`Payment allocated across ${paymentsCreated} invoice(s)`)
+        }
 
+        navigate('/invoices')
       } else {
-        // ... (Keep existing single-invoice logic here) ...
-        // Ensure you use the invoice_id from the dropdown
+        // ---- Single-invoice path ----
         const { data: payment, error } = await supabase
           .from('payments')
           .insert([{
             lease_id: data.lease_id,
-            invoice_id: data.invoice_id,
+            invoice_id: data.invoice_id || null,
             amount: totalAmount,
-            // ... rest of fields
+            payment_date: data.payment_date,
+            payment_method: data.payment_method,
+            reference_number: data.reference_number,
+            notes: data.notes,
+            recorded_by: profile.id,
+            status: 'completed',
           }])
-          .select().single()
-          
-        // ... (Existing PDF generation logic) ...
+          .select()
+          .single()
+
+        if (error) throw error
+
+        toast.success('Payment recorded successfully')
+
+        // Build receipt data from the selected invoice (no invented late fees)
+        const inv = invoices.find(i => i.id === data.invoice_id)
+
+        const receiptData = {
+          id: payment.id,
+          referenceNumber: payment.reference_number || payment.id,
+          payment_date: payment.payment_date,
+          tenantName: lease?.tenant?.full_name || 'Unknown',
+          propertyName: lease?.unit?.property?.name || 'Unknown',
+          unitNumber: lease?.unit?.unit_number || 'Unknown',
+          amount: parseFloat(payment.amount),
+          monthlyRent: parseFloat(inv?.amount_due ?? lease?.monthly_rent) || 0,
+          lateFees: parseFloat(inv?.computed_late_fee ?? 0) || 0,
+          paymentMethod: formatPaymentMethod(data.payment_method),
+          periodMonth: formatPeriod(inv?.period_month),
+        }
+
+        const doc = generateReceiptPDF(receiptData, settings || {})
+        downloadPDF(doc, `receipt-${payment.id}.pdf`)
+
         navigate('/payments')
       }
     } catch (error) {
@@ -171,17 +225,17 @@ const RecordPayment = () => {
             </div>
 
             <div className="flex items-center space-x-2 p-3 bg-blue-50 rounded-lg border border-blue-100">
-                <input 
-                  type="checkbox" 
-                  id="auto-allocate" 
-                  checked={autoAllocate} 
-                  onChange={(e) => setAutoAllocate(e.target.checked)} 
-                  className="h-4 w-4 text-primary-600 rounded"
-                />
-                <label htmlFor="auto-allocate" className="text-sm font-medium text-blue-900">
-                  Auto-allocate to oldest invoices first (Smart Pay)
-                </label>
-              </div>
+              <input
+                type="checkbox"
+                id="auto-allocate"
+                checked={autoAllocate}
+                onChange={(e) => setAutoAllocate(e.target.checked)}
+                className="h-4 w-4 text-primary-600 rounded"
+              />
+              <label htmlFor="auto-allocate" className="text-sm font-medium text-blue-900">
+                Auto-allocate to oldest invoices first (Smart Pay)
+              </label>
+            </div>
 
             <Select
               label="Apply To (Invoice)"
@@ -192,7 +246,7 @@ const RecordPayment = () => {
               {invoices.length === 0 && <option value="" disabled>No open invoices</option>}
               {invoices.map(inv => (
                 <option key={inv.id} value={inv.id}>
-                  {inv.period_month} — ${inv.amount_due}
+                  {formatPeriod(inv.period_month)} — ${inv.amount_due}
                   {inv.computed_late_fee > 0 ? ` (+$${inv.computed_late_fee} late)` : ''}
                 </option>
               ))}

@@ -37,7 +37,7 @@ const PaymentList = () => {
   const fetchPayments = async () => {
     try {
       setLoading(true)
-        let query = supabase
+      let query = supabase
         .from('payments')
         .select(`
           *,
@@ -85,6 +85,7 @@ const PaymentList = () => {
         monthlyRent: parseFloat(row.invoice?.amount_due ?? row.lease?.monthly_rent) || 0,
         lateFees: parseFloat(row.invoice?.computed_late_fee) || 0,
         paymentMethod: formatPaymentMethod(row.payment_method),
+        periodMonth: formatPeriod(row.invoice?.period_month),  // ✅ Added
       }
 
       const doc = generateReceiptPDF(receiptData, settings || {})
@@ -170,7 +171,7 @@ const PaymentList = () => {
         </Badge>
       ),
     },
-        {
+    {
       header: 'Actions',
       cell: (r) => (
         <div className="flex space-x-2">
