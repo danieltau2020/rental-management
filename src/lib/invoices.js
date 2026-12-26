@@ -32,3 +32,30 @@ export async function generateInvoices(leaseId) {
   const { error } = await supabase.rpc('generate_lease_invoices', { p_lease_id: leaseId })
   if (error) throw error
 }
+
+// Generate next reference number for a given payment date
+// Format: RCPT-YYYY-MM-NNN (e.g., RCPT-2026-12-001)
+export async function generateNextReferenceNumber(paymentDate) {
+  if (!paymentDate) return null
+  
+  const date = new Date(paymentDate)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const prefix = `RCPT-${year}-${month}-`
+  
+  // Count existing payments in the same month
+  const { data: existingPayments, error } = await supabase
+    .from('payments')
+    .select('reference_number')
+    .ilike('reference_number', `${prefix}%`)
+  
+  if (error) {
+    console.error('Failed to generate reference number:', error)
+    return null
+  }
+  
+  const count = existingPayments?.length || 0
+  const nextNumber = String(count + 1).padStart(3, '0')
+  
+  return `${prefix}${nextNumber}`
+}

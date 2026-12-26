@@ -8,7 +8,7 @@ import { Card, Button, Input, Select, Textarea, Spinner } from '../../components
 import { ArrowLeft } from 'lucide-react'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { formatPaymentMethod, formatPeriod } from '../../lib/format'
-import { fetchOpenInvoicesForLease } from '../../lib/invoices'
+import { fetchOpenInvoicesForLease, generateNextReferenceNumber } from '../../lib/invoices'
 import toast from 'react-hot-toast'
 
 const PAYMENT_METHODS = ['bank_transfer', 'online_payment', 'cash', 'check', 'other']
@@ -19,12 +19,14 @@ const RecordPayment = () => {
   const [leases, setLeases] = useState([])
   const [invoices, setInvoices] = useState([])
   const [autoAllocate, setAutoAllocate] = useState(false)
+  const [autoReference, setAutoReference] = useState('')
   const navigate = useNavigate()
   const { profile } = useAuth()
   const { settings } = useSettings()
 
   const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm()
   const selectedLeaseId = watch('lease_id')
+  const paymentDate = watch('payment_date')
 
   useEffect(() => {
     fetchLeases()
@@ -37,6 +39,18 @@ const RecordPayment = () => {
       setInvoices([])
     }
   }, [selectedLeaseId])
+
+  // Auto-generate reference number when payment date is set
+  useEffect(() => {
+    if (paymentDate && !autoReference) {
+      generateNextReferenceNumber(paymentDate).then(ref => {
+        if (ref) {
+          setAutoReference(ref)
+          setValue('reference_number', ref)
+        }
+      })
+    }
+  }, [paymentDate, autoReference, setValue])
 
   const fetchLeases = async () => {
     try {
@@ -68,7 +82,6 @@ const RecordPayment = () => {
       let paymentsCreated = 0
 
       if (autoAllocate) {
-        // 1. Fetch all open invoices for this lease, sorted oldest first
         const { data: openInvoices, error: invError } = await supabase
           .from('invoice_view')
           .select('*')
@@ -80,7 +93,6 @@ const RecordPayment = () => {
 
         let remaining = totalAmount
 
-        // 2. Loop through invoices and create payments (oldest first)
         for (const inv of openInvoices) {
           if (remaining <= 0) break
 
@@ -114,9 +126,6 @@ const RecordPayment = () => {
           return
         }
 
-        // 3. If money remains after all open invoices are covered,
-        // record it as an unallocated credit (invoice_id = null)
-        // so it can be applied to future invoices (e.g. January).
         if (remaining > 0.01) {
           const { error: creditError } = await supabase
             .from('payments')
@@ -139,9 +148,9 @@ const RecordPayment = () => {
           toast.success(`Payment allocated across ${paymentsCreated} invoice(s)`)
         }
 
+        setAutoReference('')
         navigate('/invoices')
       } else {
-        // ---- Single-invoice path ----
         const { data: payment, error } = await supabase
           .from('payments')
           .insert([{
@@ -162,7 +171,6 @@ const RecordPayment = () => {
 
         toast.success('Payment recorded successfully')
 
-        // Build receipt data from the selected invoice (no invented late fees)
         const inv = invoices.find(i => i.id === data.invoice_id)
 
         const receiptData = {
@@ -182,6 +190,7 @@ const RecordPayment = () => {
         const doc = generateReceiptPDF(receiptData, settings || {})
         downloadPDF(doc, `receipt-${payment.id}.pdf`)
 
+        setAutoReference('')
         navigate('/payments')
       }
     } catch (error) {
@@ -280,8 +289,8 @@ const RecordPayment = () => {
             </Select>
 
             <Input
-              label="Reference Number"
-              placeholder="CHK-001"
+              label={`Reference Number ${autoReference ? '(Auto-generated)' : ''}`}
+              placeholder="RCPT-2026-12-001"
               {...register('reference_number')}
             />
           </div>
@@ -294,7 +303,10 @@ const RecordPayment = () => {
           />
 
           <div className="flex justify-end space-x-3 pt-4 border-t">
-            <Button type="button" variant="secondary" onClick={() => navigate('/payments')}>
+            <Button type="button" variant="secondary" onClick={() => {
+              setAutoReference('')
+              navigate('/payments')
+            }}>
               Cancel
             </Button>
             <Button type="submit" loading={submitting}>
