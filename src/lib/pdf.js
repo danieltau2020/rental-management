@@ -35,9 +35,9 @@ export const generateReceiptPDF = (paymentData, settings) => {
   // ✅ NEW: Period line (e.g. "Period: Jan 2027")
   if (paymentData.periodMonth) {
     doc.text(`Period: ${paymentData.periodMonth}`, 20, yPos)
-    yPos += 8
+    yPos += 15
   } else {
-    yPos += 8
+    yPos += 15
   }
   
   // Tenant information
