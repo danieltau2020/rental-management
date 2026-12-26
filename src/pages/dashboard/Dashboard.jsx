@@ -78,7 +78,6 @@ const Dashboard = () => {
 
       const totalRevenue = allPayments?.reduce((s, p) => s + parseFloat(p.amount), 0) || 0
 
-      // ✅ Revenue grouped by YYYY-MM, sorted chronologically, labeled with year
       const revenueByMonth = {}
       allPayments?.forEach(payment => {
         const d = new Date(payment.payment_date)
@@ -98,9 +97,8 @@ const Dashboard = () => {
       const totalAvailable = properties?.reduce(
         (s, p) => s + Math.max(0, (p.total_units || 0) - (p.occupied_units || 0)), 0
       ) || 0
-      // ✅ Name the occupied slice after the building when there's exactly one property;
-      //    for a multi-property portfolio fall back to a generic label (a single donut
-      //    can't carry N building names in its legend).
+      
+      // ✅ Use property name for single building, generic label for portfolio
       const occupiedLabel = properties?.length === 1 ? properties[0].name : 'Occupied'
       const occupancyChartData = [
         { name: occupiedLabel, value: totalOccupied },
@@ -361,7 +359,8 @@ const Dashboard = () => {
                   dataKey="value"
                 >
                   {occupancyData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.name === 'Occupied' ? '#1d55f5' : '#d1d5db'} />
+                    // ✅ Fix: First slice (Occupied) is blue, second (Available) is grey
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#1d55f5' : '#d1d5db'} />
                   ))}
                 </Pie>
                 <Tooltip />
