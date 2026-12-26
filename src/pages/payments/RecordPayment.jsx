@@ -168,7 +168,9 @@ const RecordPayment = () => {
                   </option>
                 ))}
               </Select>
-              <div className="flex items-center space-x-2 p-3 bg-blue-50 rounded-lg border border-blue-100">
+            </div>
+
+            <div className="flex items-center space-x-2 p-3 bg-blue-50 rounded-lg border border-blue-100">
                 <input 
                   type="checkbox" 
                   id="auto-allocate" 
@@ -180,7 +182,6 @@ const RecordPayment = () => {
                   Auto-allocate to oldest invoices first (Smart Pay)
                 </label>
               </div>
-            </div>
 
             <Select
               label="Apply To (Invoice)"
