@@ -138,6 +138,22 @@ const PaymentList = () => {
       header: 'Date',
       cell: (r) => r.payment_date ? formatDate(r.payment_date) : '—',
     },
+        {
+      header: 'Period',
+      cell: (r) => {
+        if (!r.invoice?.period_month) {
+          return <span className="text-gray-500 italic">Advance/Credit</span>;
+        }
+        // Dynamically format 'YYYY-MM' (e.g., '2026-12') to 'Dec 2026'
+        const [year, month] = r.invoice.period_month.split('-');
+        const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+        return (
+          <span className="font-medium text-gray-900">
+            {date.toLocaleString('default', { month: 'short', year: 'numeric' })}
+          </span>
+        );
+      },
+    },
     {
       header: 'Tenant',
       cell: (r) => r.lease?.tenant?.full_name || '—',
@@ -166,44 +182,33 @@ const PaymentList = () => {
         </Badge>
       ),
     },
-    {
+        {
       header: 'Actions',
       cell: (r) => (
         <div className="flex space-x-2">
-          <button
-            onClick={() => navigate(`/payments/${r.id}`)}
-            className="text-gray-400 hover:text-primary-500"
-            title="View details"
-          >
+          {/* View is okay for everyone */}
+          <button onClick={() => navigate(`/payments/${r.id}`)} className="text-gray-400 hover:text-primary-500" title="View">
             <Eye className="h-4 w-4" />
           </button>
-          <button
-            onClick={() => navigate(`/payments/${r.id}/edit`)}
-            className="text-gray-400 hover:text-warning-600"
-            title="Edit payment"
-          >
-            <Edit className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => handleDownload(r)}
-            className="text-gray-400 hover:text-primary-500"
-            title="Download receipt"
-          >
+          
+          {/* ✅ Only Admin/Manager can Edit or Delete */}
+          {!isTenant && (
+            <>
+              <button onClick={() => navigate(`/payments/${r.id}/edit`)} className="text-gray-400 hover:text-warning-600" title="Edit">
+                <Edit className="h-4 w-4" />
+              </button>
+              <button onClick={() => handleDelete(r)} className="text-gray-400 hover:text-error-500" title="Delete">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </>
+          )}
+
+          {/* Download/Email are okay for everyone */}
+          <button onClick={() => handleDownload(r)} className="text-gray-400 hover:text-primary-500" title="Download">
             <Download className="h-4 w-4" />
           </button>
-          <button
-            onClick={() => handleEmail(r)}
-            className="text-gray-400 hover:text-primary-500"
-            title="Email receipt"
-          >
+          <button onClick={() => handleEmail(r)} className="text-gray-400 hover:text-primary-500" title="Email">
             <Mail className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => handleDelete(r)}
-            className="text-gray-400 hover:text-error-500"
-            title="Delete payment"
-          >
-            <Trash2 className="h-4 w-4" />
           </button>
         </div>
       ),
