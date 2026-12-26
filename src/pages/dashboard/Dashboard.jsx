@@ -11,7 +11,7 @@ import {
   PieChart, Pie, Cell, Legend
 } from 'recharts'
 import {
-  DollarSign, Building2, Users, Wrench, TrendingUp, AlertCircle,
+  Wallet, Building2, Users, Wrench, TrendingUp, AlertCircle,
   Home, CreditCard, FileText, Plus
 } from 'lucide-react'
 import LeaseTimeline from '../../components/LeaseTimeline'
@@ -291,7 +291,7 @@ const Dashboard = () => {
               <p className="text-2xl font-bold text-gray-900 mt-1">{formatCurrency(stats.totalRevenue)}</p>
               <p className="text-xs text-success-600 mt-2 flex items-center"><TrendingUp className="h-3 w-3 mr-1" /> Last 6 months</p>
             </div>
-            <div className="h-12 w-12 rounded-lg bg-success-100 flex items-center justify-center"><DollarSign className="h-6 w-6 text-success-600" /></div>
+            <div className="h-12 w-12 rounded-lg bg-success-100 flex items-center justify-center"><Wallet className="h-6 w-6 text-success-600" /></div>
           </div>
         </Card>
         <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/properties')}>
