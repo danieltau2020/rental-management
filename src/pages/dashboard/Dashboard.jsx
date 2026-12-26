@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { fetchOutstandingForTenant } from '../../lib/invoices'
 import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
+import { CHART_COLORS } from '../../lib/theme'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend
@@ -98,11 +99,10 @@ const Dashboard = () => {
         (s, p) => s + Math.max(0, (p.total_units || 0) - (p.occupied_units || 0)), 0
       ) || 0
       
-      // ✅ Use property name for single building, generic label for portfolio
       const occupiedLabel = properties?.length === 1 ? properties[0].name : 'Occupied'
       const occupancyChartData = [
-        { name: occupiedLabel, value: totalOccupied },
-        { name: 'Available', value: totalAvailable },
+        { name: occupiedLabel, value: totalOccupied, color: CHART_COLORS.primary },
+        { name: 'Available',   value: totalAvailable, color: CHART_COLORS.neutral },
       ].filter(d => d.value > 0)
 
       setStats({ totalRevenue, occupancyRate, totalProperties, totalTenants: tenantsCount || 0, pendingMaintenance: pendingMaintenance || 0 })
@@ -336,7 +336,7 @@ const Dashboard = () => {
                 <XAxis dataKey="month" />
                 <YAxis />
                 <Tooltip formatter={(value) => formatCurrency(value)} />
-                <Bar dataKey="revenue" fill="#1d55f5" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="revenue" fill={CHART_COLORS.primary} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -358,9 +358,8 @@ const Dashboard = () => {
                   outerRadius={100}
                   dataKey="value"
                 >
-                  {occupancyData.map((entry, index) => (
-                    // ✅ Fix: First slice (Occupied) is blue, second (Available) is grey
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#1d55f5' : '#d1d5db'} />
+                  {occupancyData.map((entry) => (
+                    <Cell key={`cell-${entry.name}`} fill={entry.color} />
                   ))}
                 </Pie>
                 <Tooltip />
