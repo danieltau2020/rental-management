@@ -7,6 +7,7 @@ import { useSettings } from '../../context/SettingsContext'
 import { Card, Button, Input, Select, Textarea, Spinner } from '../../components/ui'
 import { ArrowLeft } from 'lucide-react'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
+import { formatPaymentMethod } from '../../lib/format'
 import { fetchOpenInvoicesForLease } from '../../lib/invoices'
 import toast from 'react-hot-toast'
 
@@ -95,7 +96,7 @@ const RecordPayment = () => {
         amount: parseFloat(payment.amount),
         monthlyRent: parseFloat(inv?.amount_due ?? lease?.monthly_rent) || 0,
         lateFees: parseFloat(inv?.computed_late_fee ?? 0) || 0,
-        paymentMethod: data.payment_method,
+        paymentMethod: formatPaymentMethod(data.payment_method), 
       }
 
       const doc = generateReceiptPDF(receiptData, settings || {})
