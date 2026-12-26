@@ -104,15 +104,21 @@ const InvoiceList = () => {
     },
     {
       header: 'Action',
-      cell: (r) => (
-        <Button 
-          size="sm" 
-          variant="outline"
-          onClick={() => navigate(`/payments/record?invoice_id=${r.id}&lease_id=${r.lease_id}`)}
-        >
-          <CreditCard className="h-4 w-4 mr-1" /> Pay
-        </Button>
-      ),
+      cell: (r) => {
+        // Hide button if already paid
+        if (r.computed_status === 'paid') {
+          return <span className="text-sm text-gray-400">—</span>
+        }
+        return (
+          <Button 
+            size="sm" 
+            variant="outline"
+            onClick={() => navigate(`/payments/record?invoice_id=${r.id}&lease_id=${r.lease_id}`)}
+          >
+            <CreditCard className="h-4 w-4 mr-1" /> Pay
+          </Button>
+        )
+      },
     },
   ]
 
