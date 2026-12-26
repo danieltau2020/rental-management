@@ -11,7 +11,8 @@ import {
   Menu,
   X,
   Bell,
-  UserCog
+  UserCog,
+  FileText
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ROLE_LABELS } from '../lib/constants'
