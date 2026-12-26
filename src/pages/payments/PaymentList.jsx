@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
-import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
-import { Card, Button, Input, Select, Spinner, EmptyState, Badge, Table } from '../../components/ui'
+import { Card, Button, Input, Select, Spinner, Badge, Table } from '../../components/ui'
 import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
+import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
 import { Plus, Search, CreditCard, Download, Mail, Eye, Edit, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -41,6 +41,7 @@ const PaymentList = () => {
         .from('payments')
         .select(`
           *,
+          invoice:invoice_view(id, amount_due, computed_late_fee),
           lease:leases(
             id,
             monthly_rent,
@@ -50,7 +51,6 @@ const PaymentList = () => {
         `)
         .order('payment_date', { ascending: false })
 
-      // Tenants only see their own payments
       if (isTenant) {
         const { data: leases } = await supabase
           .from('leases')
@@ -62,14 +62,10 @@ const PaymentList = () => {
 
       const { data, error } = await query
       if (error) throw error
-
       setPayments(Array.isArray(data) ? data : [])
     } catch (error) {
       console.error('fetchPayments error:', error)
-      // Only show toast for real errors, not empty data
-      if (error.code !== 'PGRST116') {
-        toast.error('Failed to load payments')
-      }
+      if (error.code !== 'PGRST116') toast.error('Failed to load payments')
       setPayments([])
     } finally {
       setLoading(false)
@@ -78,7 +74,6 @@ const PaymentList = () => {
 
   const handleDownload = (row) => {
     try {
-      // Construct the exact shape RecordPayment uses
       const receiptData = {
         id: row.id,
         referenceNumber: row.reference_number || row.id,
@@ -87,8 +82,8 @@ const PaymentList = () => {
         propertyName: row.lease?.unit?.property?.name || 'Unknown',
         unitNumber: row.lease?.unit?.unit_number || 'Unknown',
         amount: parseFloat(row.amount) || 0,
-        monthlyRent: parseFloat(row.lease?.monthly_rent) || 0,
-        lateFees: 0, // List view doesn't calculate late fees
+        monthlyRent: parseFloat(row.invoice?.amount_due ?? row.lease?.monthly_rent) || 0,
+        lateFees: parseFloat(row.invoice?.computed_late_fee) || 0,
         paymentMethod: formatPaymentMethod(row.payment_method),
       }
 
@@ -96,7 +91,6 @@ const PaymentList = () => {
       if (doc && typeof downloadPDF === 'function') {
         downloadPDF(doc, `receipt-${row.id}.pdf`)
       }
-      
       toast.success('Receipt downloaded')
     } catch (error) {
       console.error('PDF generation failed:', error)
@@ -104,8 +98,7 @@ const PaymentList = () => {
     }
   }
 
-  const handleEmail = (payment) => {
-    // Email receipt logic
+  const handleEmail = () => {
     toast.error('Email functionality not yet configured')
   }
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import { fetchOutstandingForTenant } from '../../lib/invoices'
 import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatCurrency, formatDate } from '../../lib/format'
 import {
@@ -47,6 +48,7 @@ const Dashboard = () => {
   const [myLease, setMyLease] = useState(null)
   const [myPayments, setMyPayments] = useState([])
   const [myMaintenance, setMyMaintenance] = useState([])
+  const [outstanding, setOutstanding] = useState({ rows: [], balance: 0, overdueCount: 0 })
   const { profile } = useAuth()
   const navigate = useNavigate()
 
@@ -149,7 +151,6 @@ const Dashboard = () => {
     try {
       setLoading(true)
 
-      // Get tenant's active lease
       const { data: leases, error: leasesError } = await supabase
         .from('leases')
         .select(`
@@ -161,11 +162,10 @@ const Dashboard = () => {
         `)
         .eq('tenant_id', profile.id)
         .eq('status', 'active')
-        .single()
+        .maybeSingle()
       if (leasesError && leasesError.code !== 'PGRST116') throw leasesError
-      setMyLease(leases)
+      setMyLease(leases || null)
 
-      // Get tenant's recent payments
       if (leases) {
         const { data: payments, error: paymentsError } = await supabase
           .from('payments')
@@ -177,7 +177,6 @@ const Dashboard = () => {
         setMyPayments(payments || [])
       }
 
-      // Get tenant's recent maintenance requests
       const { data: maintenance, error: maintenanceError } = await supabase
         .from('maintenance_requests')
         .select(`*, unit:units(unit_number, property:properties(name))`)
@@ -186,6 +185,9 @@ const Dashboard = () => {
         .limit(5)
       if (maintenanceError) throw maintenanceError
       setMyMaintenance(maintenance || [])
+
+      const { rows, balance, overdueCount } = await fetchOutstandingForTenant(profile.id)
+      setOutstanding({ rows, balance, overdueCount })
     } catch (error) {
       console.error('Error fetching tenant dashboard:', error)
     } finally {
@@ -209,6 +211,36 @@ const Dashboard = () => {
           <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
           <p className="text-gray-600 mt-1">Welcome back, {profile?.full_name}</p>
         </div>
+
+        {/* Outstanding Balance */}
+        {outstanding.balance > 0 && (
+          <Card className="border-l-4 border-error-500">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-500">Outstanding Balance</p>
+                <p className="text-2xl font-bold text-error-600">{formatCurrency(outstanding.balance)}</p>
+                {outstanding.overdueCount > 0 && (
+                  <p className="text-xs text-error-600 mt-1 flex items-center">
+                    <AlertCircle className="h-3 w-3 mr-1" />
+                    {outstanding.overdueCount} overdue month(s)
+                  </p>
+                )}
+              </div>
+            </div>
+            {outstanding.rows.length > 0 && (
+              <div className="mt-3 pt-3 border-t space-y-1">
+                {outstanding.rows.map(r => (
+                  <div key={r.id} className="flex justify-between text-sm">
+                    <span className="text-gray-600">{r.period_month}</span>
+                    <span className={r.computed_status === 'overdue' ? 'text-error-600 font-medium' : 'text-gray-900'}>
+                      {formatCurrency(parseFloat(r.amount_due) - parseFloat(r.paid_amount) + parseFloat(r.computed_late_fee || 0))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
 
         {/* My Lease */}
         {myLease ? (
@@ -322,7 +354,6 @@ const Dashboard = () => {
           </Card>
         </div>
 
-        {/* Submit Maintenance Button */}
         <div className="flex justify-center">
           <Button onClick={() => navigate('/maintenance')} className="px-8">
             <Plus className="h-5 w-5 mr-2" />
@@ -343,7 +374,6 @@ const Dashboard = () => {
         <p className="text-gray-600 mt-1">Welcome back, {profile?.full_name}</p>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/payments')}>
           <div className="flex items-center justify-between">
@@ -408,7 +438,6 @@ const Dashboard = () => {
         </Card>
       </div>
 
-      {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Revenue Overview</h3>
@@ -460,7 +489,6 @@ const Dashboard = () => {
         </Card>
       </div>
 
-      {/* Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <div className="flex items-center justify-between mb-4">

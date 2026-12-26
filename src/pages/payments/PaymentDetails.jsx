@@ -4,8 +4,8 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import { generateReceiptPDF, downloadPDF } from '../../lib/pdf'
-import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { formatCurrency, formatDate, formatPaymentMethod } from '../../lib/format'
+import { Card, Badge, Spinner, Button } from '../../components/ui'
 import { ArrowLeft, Download, Mail, User, Building2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -30,6 +30,7 @@ const PaymentDetails = () => {
         .from('payments')
         .select(`
           *,
+          invoice:invoice_view(id, amount_due, computed_late_fee),
           lease:leases(
             id, monthly_rent, start_date, end_date,
             tenant:profiles!tenant_id(id, full_name, email, phone),
@@ -51,7 +52,6 @@ const PaymentDetails = () => {
 
   const handleDownload = () => {
     try {
-      // Construct the exact shape RecordPayment uses
       const receiptData = {
         id: payment.id,
         referenceNumber: payment.reference_number || payment.id,
@@ -60,8 +60,8 @@ const PaymentDetails = () => {
         propertyName: payment.lease?.unit?.property?.name || 'Unknown',
         unitNumber: payment.lease?.unit?.unit_number || 'Unknown',
         amount: parseFloat(payment.amount) || 0,
-        monthlyRent: parseFloat(payment.lease?.monthly_rent) || 0,
-        lateFees: 0, // Details view doesn't recalculate late fees
+        monthlyRent: parseFloat(payment.invoice?.amount_due ?? payment.lease?.monthly_rent) || 0,
+        lateFees: parseFloat(payment.invoice?.computed_late_fee) || 0,
         paymentMethod: formatPaymentMethod(payment.payment_method),
       }
 
@@ -69,7 +69,6 @@ const PaymentDetails = () => {
       if (doc && typeof downloadPDF === 'function') {
         downloadPDF(doc, `receipt-${payment.id}.pdf`)
       }
-      
       toast.success('Receipt downloaded')
     } catch (error) {
       console.error('PDF generation failed:', error)
@@ -111,7 +110,9 @@ const PaymentDetails = () => {
             <Button variant="outline" onClick={handleEmail}>
               <Mail className="h-4 w-4 mr-2" /> Email Receipt
             </Button>
-            <Button onClick={() => navigate(`/payments/${id}/edit`)}>Edit Payment</Button>
+            <Button onClick={() => navigate(`/payments/${id}/edit`)}>
+              Edit Payment
+            </Button>
           </div>
         )}
       </div>
@@ -133,7 +134,7 @@ const PaymentDetails = () => {
               </div>
               <div>
                 <p className="text-sm text-gray-500">Payment Method</p>
-                <p className="font-medium text-gray-900 capitalize">{(payment.payment_method || '—').replace('_', ' ')}</p>
+                <p className="font-medium text-gray-900">{formatPaymentMethod(payment.payment_method)}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500">Reference Number</p>
