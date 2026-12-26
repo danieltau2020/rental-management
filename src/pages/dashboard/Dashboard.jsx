@@ -118,16 +118,22 @@ const Dashboard = () => {
 
       const totalRevenue = allPayments?.reduce((sum, p) => sum + parseFloat(p.amount), 0) || 0
 
+      // ✅ Updated: Group by YYYY-MM and sort chronologically
       const revenueByMonth = {}
       allPayments?.forEach(payment => {
-        const month = new Date(payment.payment_date).toLocaleString('default', { month: 'short' })
-        revenueByMonth[month] = (revenueByMonth[month] || 0) + parseFloat(payment.amount)
+        const d = new Date(payment.payment_date)
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+        revenueByMonth[key] = (revenueByMonth[key] || 0) + parseFloat(payment.amount)
       })
 
-      const revenueChartData = Object.entries(revenueByMonth).map(([month, amount]) => ({
-        month,
-        revenue: amount
-      }))
+      const revenueChartData = Object.entries(revenueByMonth)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, amount]) => {
+          const [y, m] = key.split('-')
+          const label = new Date(parseInt(y), parseInt(m) - 1, 1)
+            .toLocaleString('default', { month: 'short' }) + " '" + y.slice(2)
+          return { month: label, revenue: amount }
+        })
 
       const occupancyChartData = properties?.map(p => ({
         name: p.name,
