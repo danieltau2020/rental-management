@@ -35,6 +35,7 @@ const Layout = () => {
     { name: 'Tenants', href: '/tenants', icon: Users, roles: ['admin', 'property_manager', 'staff'], end: true },
     { name: 'Payments', href: '/payments', icon: CreditCard, roles: ['admin', 'property_manager', 'staff', 'tenant'], end: true },
     { name: 'Maintenance', href: '/maintenance', icon: Wrench, roles: ['admin', 'property_manager', 'staff', 'tenant'], end: true },
+    { name: 'Invoices', href: '/invoices', icon: FileText, roles: ['admin', 'property_manager'] },
     { name: 'User Management', href: '/settings/users', icon: UserCog, roles: ['admin'], end: true },
     { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin'], end: true },
   ]

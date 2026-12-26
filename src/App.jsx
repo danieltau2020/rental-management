@@ -28,6 +28,7 @@ import RequestList from './pages/maintenance/RequestList'
 import RequestDetails from './pages/maintenance/RequestDetails'
 import Settings from './pages/settings/Settings'
 import Users from './pages/settings/Users'
+import InvoiceList from './pages/invoices/InvoiceList'
 
 function App() {
   return (
@@ -109,6 +110,13 @@ function App() {
               <Route path="maintenance/:id" element={
                 <ProtectedRoute allowedRoles={['admin', 'property_manager', 'staff', 'tenant']}>
                   <RequestDetails />
+                </ProtectedRoute>
+              } />
+
+              {/* Invoices */}
+              <Route path="invoices" element={
+                <ProtectedRoute allowedRoles={['admin', 'property_manager']}>
+                  <InvoiceList />
                 </ProtectedRoute>
               } />
               
